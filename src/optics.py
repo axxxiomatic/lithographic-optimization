@@ -1,53 +1,31 @@
 """
 optics.py — скалярное оптическое ядро проекционной фотолитографии.
 
-Канонические координаты (Гопкинс / Домненко, Приложение 2):
+Канонические координаты (Гопкинс / Домненко, Прил. 2):
   * зрачок — круг единичного радиуса, увеличение = 1;
-  * плоскость источника и плоскость зрачка в одном масштабе;
-  * ВСЕ частотные массивы ЦЕНТРИРОВАНЫ (fftshift), DC в (N//2, N//2);
+  * плоскости источника и зрачка в одном масштабе;
+  * все частотные массивы ЦЕНТРИРОВАНЫ (fftshift), DC в (N//2, N//2);
   * суммирование по источнику — по ИНТЕНСИВНОСТЯМ.
 
-============================================================================
-КРИТИЧЕСКОЕ ИСПРАВЛЕНИЕ: ПЕРЕСИПРОКНОСТЬ БПФ
-============================================================================
-Домненко (36): Δη·Δρ = 1/N, где Δη — канонический шаг на предмете,
-Δρ — канонический шаг на зрачке. При физическом шаге dx = d_rho·λ/NA
-имеем Δη = dx·NA/λ = d_rho, следовательно
+ПЕРЕСИПРОКНОСТЬ (Домненко (36)): Δη·Δρ = 1/N. При физическом шаге объекта
+dx = d_rho·λ/NA канонический шаг предмета равен d_rho, следовательно
+канонический шаг зрачка и источника ОБЯЗАН быть h = 1/(N·d_rho).
+Тогда радиус зрачка в отсчётах = N·d_rho, а физическая отсечка
+тождественно равна NA/λ. Инвариантность канонической оптики при
+измельчении dx достигается при N·d_rho = const.
 
-    Δρ = h = 1/(N·d_rho).
-
-Шаг сетки БПФ в канонических частотах тоже равен 1/(N·d_rho), поэтому
-зрачок и источник ОБЯЗАНЫ строиться с шагом h, а не d_rho. Только тогда
-поэлементное произведение O(f)·P(f) и целочисленный сдвиг спектра на
-отсчёты источника корректны.
-
-Прежняя версия строила зрачок с шагом d_rho. Это согласовано лишь при
-d_rho = 1/sqrt(N). В противном случае эффективная каноническая отсечка
-равнялась 1/(N·d_rho^2) вместо 1:
-
-    N=128, d_rho=0.05   -> N·d_rho^2 = 0.32  -> отсечка 3.125
-    N=256, d_rho=0.025  -> 0.16              -> отсечка 6.25
-    N=512, d_rho=0.0125 -> 0.08              -> отсечка 12.5
-
-Отсечка удваивалась на каждом уровне измельчения, проходило всё больше
-дифракционных порядков, пик интенсивности рос (0.778 -> 1.171, +50 %),
-края становились резче и эрозия падала. «Сходимость ширины линии»
-[51.5, 77.2, 77.2] была АРТЕФАКТОМ растущей апертуры, а не сходимостью.
-
-После исправления:
-    радиус зрачка в отсчётах = N·d_rho
-    каноническая отсечка     = (N·d_rho)·h = 1                (тождество)
-    физическая отсечка       = (N·d_rho)/(N·dx) = NA/λ        (тождество)
-
-Инвариантность канонической оптики при измельчении dx достигается при
-N·d_rho = const, т.е. N ∝ 1/d_rho. Протокол сходимости: удваивать N и
-одновременно делить d_rho пополам.
-
-Ни одна из прежних проверок L1 этот дефект не ловила: Аббе ≡ SOCS,
-когерентный предел и open-frame выполняются при любой (в том числе
-несогласованной) сетке, поскольку обе модели наследуют одну сетку.
-Добавлены независимые проверки масштаба: check_scaling(), а также
-L1.14/L1.15 в validation.py.
+ДОБАВЛЕНО:
+  optical_diameter_nm  — оптический диаметр по Иванову (3.1); нужен для
+                         выбора защитной рамки (прежняя рамка 283 нм была
+                         меньше диаметра 1391 нм в 4.9 раза);
+  select_Q_symmetric   — выбор Q на границах вырожденных мультиплетов.
+                         ВНИМАНИЕ: гипотеза kernsym НЕ подтверждена
+                         (p=0.52 по полной кривой err(Q)), поэтому это
+                         практика симметрии модели, а не способ уменьшить
+                         max-ошибку;
+  two_beam_fraction    — доля веса источника, дающая два пучка; нужна для
+                         количественной декомпозиции недобора контраста
+                         относительно двухпучкового приближения.
 """
 from __future__ import annotations
 
@@ -58,12 +36,14 @@ import numpy as np
 import torch
 
 __all__ = [
-    "canonical_step", "canonical_axes", "zernike_radial", "wave_aberration",
-    "pupil", "source", "aerial_abbe", "socs_kernels", "socs_kernels_gram",
-    "truncate_kernels", "aerial_socs", "aerial_coherent", "aerial_incoherent",
+    "canonical_step", "canonical_axes", "optical_diameter_nm",
+    "zernike_radial", "wave_aberration", "pupil", "source",
+    "aerial_abbe", "socs_kernels", "socs_kernels_gram", "truncate_kernels",
+    "aerial_socs", "aerial_coherent", "aerial_incoherent",
     "open_frame_value", "open_frame_level", "open_frame_abbe_analytic",
-    "eigen_groups", "error_curve", "kernsym_test",
-    "grating_mask", "rect_mask", "contrast", "ProjectionOptics",
+    "eigen_groups", "select_Q_symmetric", "error_curve", "kernsym_test",
+    "two_beam_fraction", "grating_mask", "rect_mask", "contrast",
+    "ProjectionOptics",
 ]
 
 CDTYPE = torch.complex128
@@ -72,13 +52,7 @@ FDTYPE = torch.float64
 
 # --------------------------------------------------------------------------- #
 def canonical_step(N: int, d_rho: float) -> float:
-    """Канонический шаг сетки БПФ: h = 1/(N*d_rho).
-
-    При физическом шаге объекта dx = d_rho*lam/NA канонический шаг предмета
-    равен d_rho, и по пересипрокности (Домненко (36)) шаг зрачка обязан
-    быть 1/(N*d_rho). Этот же шаг используется для источника, чтобы сдвиг
-    спектра на целое число отсчётов источника был канонически точным.
-    """
+    """Канонический шаг сетки БПФ: h = 1/(N*d_rho)."""
     if int(N) <= 0 or float(d_rho) <= 0:
         raise ValueError("N>0 и d_rho>0")
     return 1.0 / (int(N) * float(d_rho))
@@ -87,6 +61,17 @@ def canonical_step(N: int, d_rho: float) -> float:
 def canonical_axes(N: int, step: float):
     ax = (torch.arange(N, dtype=FDTYPE) - N // 2) * float(step)
     return torch.meshgrid(ax, ax, indexing="ij")
+
+
+def optical_diameter_nm(lam_nm: float, NA: float, sigma_max: float,
+                        k: float = 10.0) -> float:
+    """Оптический диаметр ≈ k·(λ/NA)/(1+σmax), нм (Иванов п.3.3.1, (3.1)).
+
+    Минимальный полупериод ~ (λ/NA)/(1+σmax); область взаимного влияния
+    элементов примерно на порядок больше. Защитная рамка обязана быть
+    не меньше этой величины, иначе светлая рамка загрязняет изображение.
+    """
+    return float(k) * (float(lam_nm) / float(NA)) / (1.0 + float(sigma_max))
 
 
 def zernike_radial(n: int, m: int, rho: torch.Tensor) -> torch.Tensor:
@@ -116,18 +101,14 @@ def wave_aberration(rho, phi, zernike, defocus_nm, NA, lam_nm,
 
 def pupil(N, d_rho, NA, lam_nm, defocus_nm=0.0, zernike=(),
           M=4, mask_defocus=False):
-    """Зрачок на канонической сетке БПФ с шагом h = 1/(N*d_rho).
-
-    Радиус апертуры в отсчётах = N*d_rho; канонический радиус = 1.
-    """
+    """Зрачок на канонической сетке БПФ; радиус апертуры = N*d_rho отсчётов."""
     h = canonical_step(N, d_rho)
     rx, ry = canonical_axes(N, h)
     rho = torch.sqrt(rx ** 2 + ry ** 2)
     phi = torch.atan2(ry, rx)
     W = wave_aberration(rho, phi, zernike, defocus_nm, NA, lam_nm,
                         M, mask_defocus)
-    ap = (rho <= 1.0).to(FDTYPE)
-    return torch.polar(ap, -2.0 * math.pi * W)
+    return torch.polar((rho <= 1.0).to(FDTYPE), -2.0 * math.pi * W)
 
 
 def source(N, d_rho, kind="quasar", s_in=0.60, s_out=0.85,
@@ -135,8 +116,7 @@ def source(N, d_rho, kind="quasar", s_in=0.60, s_out=0.85,
     """Нормированная яркость на той же канонической сетке, sum(J)==1.
 
     alpha_deg — ПОЛНАЯ угловая ширина полюса. Число точек источника
-    определяется площадью фигуры в канонических единицах, делённой на h^2,
-    т.е. растёт как (N*d_rho)^2.
+    растёт как (N*d_rho)^2; при N*d_rho < 20 форма дискретизирована грубо.
     """
     h = canonical_step(N, d_rho)
     rx, ry = canonical_axes(N, h)
@@ -162,8 +142,8 @@ def source(N, d_rho, kind="quasar", s_in=0.60, s_out=0.85,
     s = float(J.sum())
     if s <= 0.0:
         raise ValueError(
-            f"источник пуст: при N*d_rho={N*d_rho:.2f} шаг h={h:.4f} слишком "
-            "груб для фигуры sigma in/out. Увеличьте N*d_rho.")
+            f"источник пуст: N*d_rho={N*d_rho:.2f}, h={h:.4f} слишком груб "
+            "для фигуры sigma in/out. Увеличьте N*d_rho.")
     return J / s
 
 
@@ -177,7 +157,6 @@ def _field(S):
 
 
 def _shift_spectrum(O, du, dv):
-    """Сдвиг спектра на (du,dv) отсчётов = канонический сдвиг на (du,dv)*h."""
     if abs(du - round(du)) < 1e-9 and abs(dv - round(dv)) < 1e-9:
         return torch.roll(O, shifts=(int(round(du)), int(round(dv))), dims=(0, 1))
     obj = _field(O)
@@ -286,6 +265,19 @@ def eigen_groups(kappa, rtol=1e-6):
     return out
 
 
+def select_Q_symmetric(kappa, rtol=1e-6, Qmax=None):
+    """Наибольшее Q <= Qmax, на котором замкнут вырожденный мультиплет.
+
+    Практика симметрии модели (Иванов п.3.3.1, kernsym). НЕ способ уменьшить
+    max-ошибку: связь падения ошибки с замыканием мультиплетов не
+    подтверждена тестом Манн–Уитни (p=0.52).
+    """
+    cand = [q for q, _ in eigen_groups(kappa, rtol)]
+    if Qmax is not None:
+        cand = [q for q in cand if q <= int(Qmax)]
+    return int(max(cand)) if cand else int(kappa.numel())
+
+
 def error_curve(I_ref, mask, kappa, phi):
     """max|I_ref − I_SOCS(Q)| для ВСЕХ Q за O(rank) БПФ (инкрементально)."""
     O = _spec(mask)
@@ -298,11 +290,7 @@ def error_curve(I_ref, mask, kappa, phi):
 
 
 def kernsym_test(errs, closures):
-    """Манн–Уитни: падение ошибки больше на замыканиях мультиплетов?
-
-    Гипотеза, а не тождество: при доле замыканий 0.75 совпадение трёх плато
-    случайно вероятно (0.42), поэтому вывод делается только по тесту.
-    """
+    """Манн–Уитни: падение ошибки больше на замыканиях мультиплетов?"""
     from scipy import stats
     errs = np.asarray(errs, float)
     drops = errs[:-1] - errs[1:]
@@ -321,6 +309,24 @@ def kernsym_test(errs, closures):
                 median_drop_other=float(np.median(b)))
 
 
+def two_beam_fraction(J, N, d_rho, f0):
+    """Доля веса источника, для которой проходят DC и один из ±1 порядков.
+
+    f0 — каноническая частота решётки = (λ/NA)/pitch. Решётка вдоль y,
+    вектор решётки вдоль x. нужна для декомпозиции недобора контраста:
+    точки, дающие только DC, добавляют равномерную засветку a0² и снижают
+    контраст относительно идеального двухпучкового приближения.
+    """
+    h = canonical_step(N, d_rho)
+    rx, ry = canonical_axes(N, h)
+    dc = (rx ** 2 + ry ** 2) <= 1.0
+    m1 = ((rx - f0) ** 2 + ry ** 2) <= 1.0
+    p1 = ((rx + f0) ** 2 + ry ** 2) <= 1.0
+    two = dc & (m1 | p1)
+    tot = float(J.sum())
+    return float(J[two].sum() / tot) if tot > 0 else 0.0
+
+
 # --------------------------------------------------------------------------- #
 def aerial_coherent(mask, P):
     return _field(_spec(mask) * P).abs() ** 2
@@ -334,12 +340,11 @@ def aerial_incoherent(mask, P):
 
 
 def open_frame_level(aerial_fn, N):
-    """Уровень открытой маски БЕЗ проверки. При sigma>1 он ~1/sigma²."""
     return float(aerial_fn(torch.ones(N, N, dtype=CDTYPE)).max())
 
 
 def open_frame_abbe_analytic(J, N, d_rho):
-    """I(open) = sum_{|s|<=1} J(s) — точно, без БПФ, на сетке с шагом h."""
+    """I(open) = sum_{|s|<=1} J(s) — точно, без БПФ."""
     h = canonical_step(N, d_rho)
     rx, ry = canonical_axes(N, h)
     rho = torch.sqrt(rx ** 2 + ry ** 2)
@@ -347,7 +352,6 @@ def open_frame_abbe_analytic(J, N, d_rho):
 
 
 def open_frame_value(aerial_fn, N, tol=1e-6):
-    """ПРОВЕРКА нормировки и центрирования. Применима только при sigma<=1."""
     v = open_frame_level(aerial_fn, N)
     if abs(v - 1.0) >= tol:
         raise RuntimeError(
@@ -360,6 +364,8 @@ def open_frame_value(aerial_fn, N, tol=1e-6):
 # --------------------------------------------------------------------------- #
 def grating_mask(N, pitch_px, line_px, guard_px=0, tone="dark",
                  t=0.06, phase_deg=180.0):
+    if pitch_px < 1 or line_px < 1:
+        raise ValueError(f"pitch_px={pitch_px}, line_px={line_px} должны быть >= 1")
     m = torch.ones(N, N, dtype=CDTYPE)
     val = math.sqrt(max(t, 0.0)) * complex(math.cos(math.radians(phase_deg)),
                                            math.sin(math.radians(phase_deg)))
@@ -384,16 +390,10 @@ def contrast(I):
 
 # --------------------------------------------------------------------------- #
 class ProjectionOptics:
-    """Проекционная система с кэшем ядер.
+    """d_rho задаёт физический шаг dx = d_rho*lam/NA; N — размер окна.
+    Каноническая оптика инвариантна при N*d_rho = const."""
 
-    d_rho задаёт ФИЗИЧЕСКИЙ шаг объекта: dx = d_rho*lam/NA.
-    N задаёт размер окна: field = N*dx.
-    Каноническая оптика (зрачок, источник) инвариантна при N*d_rho = const.
-    Радиус зрачка в отсчётах = N*d_rho; для приемлемой дискретизации
-    источника сложной формы требуется N*d_rho >~ 25.
-    """
-
-    def __init__(self, N=128, d_rho=0.05, NA=0.75, lam_nm=193.0,
+    def __init__(self, N=512, d_rho=0.05, NA=0.75, lam_nm=193.0,
                  kind="quasar", s_in=0.60, s_out=0.85, alpha_deg=30.0,
                  zernike=(), M=4, defocus_nm=0.0, mask_defocus=False,
                  kernel_method="gram"):
@@ -416,7 +416,6 @@ class ProjectionOptics:
                         self.s_in, self.s_out, self.alpha_deg)
         self._kappa = self._phi = self._info = None
 
-    # --- масштабные свойства ---
     @property
     def dx_nm(self):
         return self.d_rho * self.lam_nm / self.NA
@@ -431,17 +430,18 @@ class ProjectionOptics:
 
     @property
     def pupil_radius_px(self):
-        """Радиус апертуры в отсчётах = N*d_rho."""
         return self.N * self.d_rho
 
     @property
     def cutoff_nm_inv(self):
-        """Физическая частота отсечки. Тождественно равна NA/lam."""
         return self.pupil_radius_px / self.field_nm
 
+    @property
+    def optical_diameter_nm(self):
+        return optical_diameter_nm(self.lam_nm, self.NA, self.s_out)
+
     def check_scaling(self, tol=1e-9):
-        want = self.NA / self.lam_nm
-        got = self.cutoff_nm_inv
+        want, got = self.NA / self.lam_nm, self.cutoff_nm_inv
         if abs(got - want) > tol * want:
             raise RuntimeError(
                 f"отсечка {got:.6g} != NA/lambda {want:.6g}; канонический шаг "

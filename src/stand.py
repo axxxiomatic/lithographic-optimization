@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from source_model import delta_pm, O_EXP
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -369,9 +370,24 @@ def p_empirical(w, w_d, k_min=0.2, k_max=0.2):
 
 
 # --------------------------------------------------------------------------- #
-def delta_exp(w_d, orientation="vertical", ripple=True):
-    b = raster_stats(w_d)["bias"] if ripple else 0.0
-    return toner_bias(w_d, orientation) + 2.0 * KAPPA * T_RESIST + b
+def delta_exp(w, orient="vertical", *args, **kw):
+    """δ_exp = δ_pm + o_exp (Коробков, Барабанов 2025, стр. 30).
+
+    δ_pm измерена на фотошаблоне и УЖЕ содержит растеризацию.
+    Прежняя ветвь A добавляла raster_bias поверх — двойной счёт; отозвана.
+    """
+    from source_model import delta_pm, O_EXP
+    alias = {"v": "vertical", "d": "diagonal", "h": "horizontal",
+             "vert": "vertical", "diag": "diagonal", "horiz": "horizontal"}
+    o = str(orient).lower()
+    o = alias.get(o, o)
+    if o not in ("vertical", "diagonal", "horizontal"):
+        o = "vertical"
+    if kw.get("ripple"):
+        import warnings
+        warnings.warn("ripple=True отозван: двойной счёт растеризации",
+                      DeprecationWarning, stacklevel=2)
+    return delta_pm(w, o) + O_EXP
 
 
 def etch_undercut(ef=3.0, t_cu=T_CU):
@@ -391,17 +407,38 @@ def _p_gauss(w, delta, sigma, k=0.2):
     return Phi((k * w - delta) / sigma) - Phi((-k * w - delta) / sigma)
 
 
-def min_width_robust(delta_fn, sigma, target=0.97, k=0.20,
-                     grid=None, mode="last"):
-    """P(w) немонотонна из-за пилы -> инженерно осмысленен ПОСЛЕДНИЙ переход."""
-    g = np.arange(100.0, 900.0, 0.5) if grid is None else np.asarray(grid, float)
-    ok = np.array([_p_gauss(w, delta_fn(w), sigma, k) >= target for w in g])
-    if not ok.any():
-        return None
-    if mode == "first":
-        return float(g[int(np.argmax(ok))])
-    bad = np.flatnonzero(~ok)
-    return float(g[int(bad[-1]) + 1]) if bad.size and bad[-1] + 1 < len(g) else float(g[0])
+def min_width_robust(arg=None, *args, cls=3, target=0.97, mode="first",
+                     sigma=None, o="vertical", **kw):
+    """Совместимая обёртка над моделью первоисточника.
+
+    Поддержаны оба стиля вызова:
+      min_width_robust("vertical", cls=3)                 — новый
+      min_width_robust(lambda w: ... , mode="last")       — прежний (L3.12)
+
+    Ветвь A (пила поверх delta_pm) как УМОЛЧАНИЕ удалена: двойной счёт.
+    Явная передача callable остаётся возможной — это демонстрация отозванной
+    ветви, а не рабочая модель.
+    """
+    import numpy as np
+    from source_model import min_width as _mw, SIGMA_EXP, TOL, _Phi
+
+    sg = SIGMA_EXP if sigma is None else float(sigma)
+
+    if callable(arg):
+        k = TOL[cls]
+        g = np.arange(80.0, 900.0, 0.25)
+        d = np.array([float(arg(float(w))) for w in g])
+        P = np.array([_Phi((k * w - dv) / sg) - _Phi((-k * w - dv) / sg)
+                      for w, dv in zip(g, d)])
+        ok = P >= target
+        tr = np.flatnonzero(ok[1:] & ~ok[:-1]) + 1
+        if tr.size == 0:
+            return None
+        return float(g[tr[0] if mode == "first" else tr[-1]])
+
+    if isinstance(arg, str):
+        o = arg
+    return _mw(o=o, cls=cls, target=target, sigma=sg)
 
 
 def sigma_decomposition(w_d, sigma_total=SIGMA_EXP):

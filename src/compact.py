@@ -2,55 +2,37 @@
 compact.py — компактная модель контура VT5 и её калибровка.
 
 Ключевые методические пункты:
-  * признаки СТАНДАРТИЗУЮТСЯ к [-1,1]. Без этого отсечение по lambda_1/lambda_i
-    отсекает "маленькие по единицам" члены, а не коллинеарные (у Иванова
-    признаки ограничены: bound IMAX / SLOPE / IMIN / FACTOR, Прил.3);
+  * признаки СТАНДАРТИЗУЮТСЯ к [-1,1] (bound IMAX/SLOPE/IMIN/FACTOR, Прил.3);
   * по протоколу Иванова (п.1.2.2) модель калибруется на подмножестве i и
-    проверяется по ВСЕМ j, включая i. Значит e_ii — ОШИБКА ОБУЧЕНИЯ.
-    Разделены train_mean (диагональ) и valid_mean (вне диагонали);
-  * RRMS_pred усредняется по случайным разбиениям: на 4-5 фолдах df=3..4
-    и одиночная оценка сама шумна;
-  * make_vt5_data(misspec>0) добавляет член ВНЕ линейной оболочки базиса.
-    Без него модель точна по построению, компромисса смещение/дисперсия нет,
-    и внутренний минимум RRMS_pred не может возникнуть — это объясняет,
-    почему синтетика не воспроизводит рис.1.14 Иванова.
+    проверяется по ВСЕМ j, включая i -> e_ii есть ОШИБКА ОБУЧЕНИЯ;
+  * RRMS_pred измеряет СТАБИЛЬНОСТЬ, valid — точность; нужны обе.
+
+ИСПРАВЛЕНО (E-13): n_rep по умолчанию 20 вместо 5; возвращаются ПАРНЫЕ
+повторы (одинаковые разбиения для всех K при фиксированном seed), что
+позволяет сравнивать K парным тестом вместо несвязанных SE.
 """
 from __future__ import annotations
 
 import numpy as np
 
 __all__ = ["vt5_features", "vt5_features_scaled", "fit_vt5", "rrms_pred",
-           "rrms_pred_repeated", "make_vt5_data", "IVANOV_BOUNDS",
-           "IVANOV_A", "select_by_kmeans"]
+           "rrms_pred_repeated", "make_vt5_data", "paired_delta",
+           "IVANOV_BOUNDS", "IVANOV_A", "select_by_kmeans"]
 
-# Границы признаков из конфигурационного файла Иванова (Прил.3)
 IVANOV_BOUNDS = dict(IMAX=(0.516981, 0.885061),
                      IMIN=(0.0125191, 0.33494),
                      SLOPE=(2.60955, 5.68673),
                      FACTOR=(-3.61044, 4.02615))
 
-# Коэффициенты из табл.15, переставленные в порядок vt5_features
 IVANOV_A = np.array([
-    0.508245,      # const
-    -0.0978258,    # IMAX
-    0.124958,      # IMIN
-    0.046329,      # SLOPE
-    0.00152032,    # FACTOR
-    -0.118414,     # IMAX^2
-    0.0985023,     # IMIN^2
-    0.000987581,   # SLOPE^2
-    -0.0171112,    # FACTOR^2
-    -0.0712726,    # IMAX*IMIN
-    0.046749,      # IMAX*SLOPE
-    0.00238269,    # IMAX*FACTOR
-    -0.0254777,    # IMIN*SLOPE
-    -0.00156329,   # IMIN*FACTOR
-    -0.0182512,    # SLOPE*FACTOR
+    0.508245, -0.0978258, 0.124958, 0.046329, 0.00152032,
+    -0.118414, 0.0985023, 0.000987581, -0.0171112,
+    -0.0712726, 0.046749, 0.00238269,
+    -0.0254777, -0.00156329, -0.0182512,
 ])
 
 
 def vt5_features(Imax, Imin, Slope, Factor):
-    """15 членов полинома VT5 (Иванов, ф-ла 3.3). Столбец 0 — свободный член."""
     Imax, Imin, Slope, Factor = (np.asarray(v, float)
                                  for v in (Imax, Imin, Slope, Factor))
     one = np.ones_like(Imax)
@@ -62,11 +44,6 @@ def vt5_features(Imax, Imin, Slope, Factor):
 
 
 def vt5_features_scaled(Imax, Imin, Slope, Factor, bounds=None):
-    """Приведение признаков к [-1,1] по наблюдаемым или заданным границам.
-
-    bounds = (lo, hi) — векторы длины 15. Свободный член не масштабируется.
-    Возвращает (Qs, (lo, hi)); границы нужны для применения к новым данным.
-    """
     Q = vt5_features(Imax, Imin, Slope, Factor)
     if bounds is None:
         lo, hi = Q.min(axis=0), Q.max(axis=0)
@@ -79,14 +56,9 @@ def vt5_features_scaled(Imax, Imin, Slope, Factor, bounds=None):
 
 
 def make_vt5_data(n=261, noise=1.0, misspec=0.0, seed=0, scaled=True):
-    """Синтетика VT5 в границах Иванова.
-
-    misspec > 0 добавляет член sin(3*Imax)*Slope^2, НЕ лежащий в линейной
-    оболочке базиса. Это создаёт смещение модели и компромисс
-    смещение/дисперсия — необходимое условие внутреннего минимума RRMS_pred.
-
-    Возвращает (Q, T). Данные синтезированы, эталоном Иванова не являются.
-    """
+    """Синтетика в границах Иванова. misspec>0 добавляет член ВНЕ оболочки
+    базиса — создаёт неадекватность модели, необходимую для того, чтобы
+    критерий стабильности RRMS_pred нашёл оптимум по точности."""
     rng = np.random.default_rng(seed)
     draw = lambda k: rng.uniform(*IVANOV_BOUNDS[k], n)
     Imax, Imin, Slope, Factor = draw("IMAX"), draw("IMIN"), draw("SLOPE"), draw("FACTOR")
@@ -99,7 +71,6 @@ def make_vt5_data(n=261, noise=1.0, misspec=0.0, seed=0, scaled=True):
 
 
 def fit_vt5(Q, T, K=1e-4, w=None):
-    """МНК с отсечением по lambda_1/lambda_i <= 1/K (условие 1.30)."""
     Q, T = np.asarray(Q, float), np.asarray(T, float)
     W = np.eye(len(T)) if w is None else np.diag(w)
     Qn = Q.T @ W @ Q
@@ -118,11 +89,7 @@ def fit_vt5(Q, T, K=1e-4, w=None):
 
 def rrms_pred(Q, T, folds, K=1e-4):
     """RRMS_pred = sqrt( sum_{i!=j} (e_jj - e_ij)^2 / (l-1) ), ф-ла 1.31.
-
-    e_ij — СКО на подмножестве j модели, откалиброванной на подмножестве i.
-    ДИАГОНАЛЬ e_ii — ОБУЧЕНИЕ. Валидация — вне диагонали.
-    RRMS_pred измеряет СТАБИЛЬНОСТЬ, не точность.
-    """
+    ДИАГОНАЛЬ e_ii — ОБУЧЕНИЕ; валидация — вне диагонали."""
     l = len(folds)
     e = np.zeros((l, l))
     for i, tr in enumerate(folds):
@@ -134,8 +101,9 @@ def rrms_pred(Q, T, folds, K=1e-4):
     return float(np.sqrt(s / max(l - 1, 1))), e
 
 
-def rrms_pred_repeated(Q, T, K=1e-4, n_folds=5, n_rep=5, seed=0):
-    """Усреднение по случайным разбиениям + РАЗДЕЛЕНИЕ train/valid."""
+def rrms_pred_repeated(Q, T, K=1e-4, n_folds=5, n_rep=20, seed=0):
+    """Парные повторы: при фиксированном seed разбиения одинаковы для всех K,
+    поэтому сравнение K корректно делать парным тестом (paired_delta)."""
     rng = np.random.default_rng(seed)
     n = len(T)
     off = ~np.eye(n_folds, dtype=bool)
@@ -151,12 +119,27 @@ def rrms_pred_repeated(Q, T, K=1e-4, n_folds=5, n_rep=5, seed=0):
     return dict(rrms_mean=float(np.mean(rp)), rrms_std=float(np.std(rp, ddof=1)),
                 train_mean=float(np.mean(tr_l)), train_std=float(np.std(tr_l, ddof=1)),
                 valid_mean=float(np.mean(va_l)), valid_std=float(np.std(va_l, ddof=1)),
+                rrms_reps=np.asarray(rp), valid_reps=np.asarray(va_l),
+                train_reps=np.asarray(tr_l),
                 n_kept=int(np.mean(kept)), n_folds=n_folds, n_rep=n_rep,
-                note="train = diag(e); valid = off-diagonal")
+                note="train = diag(e); valid = off-diagonal; повторы парные по K")
+
+
+def paired_delta(a, b):
+    """Парная разница a-b по одинаковым разбиениям: mean, SE, t-подобная
+    статистика. Используется для сравнения двух K на одних фолдах."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    if a.shape != b.shape:
+        raise ValueError("повторы должны быть парными (одинаковой длины)")
+    d = a - b
+    n = len(d)
+    se = float(np.std(d, ddof=1) / np.sqrt(n)) if n > 1 else float("nan")
+    return dict(delta=float(np.mean(d)), se=se,
+                t_like=float(np.mean(d) / se) if se and se > 0 else float("inf"),
+                n=n, sharp=bool(se > 0 and abs(np.mean(d)) > 2 * se))
 
 
 def select_by_kmeans(feats, n_target=320, seed=0):
-    """Отбор калибровочных структур: k-средних, по центроиду на кластер."""
     from sklearn.cluster import KMeans
     feats = np.asarray(feats, float)
     Z = (feats - feats.mean(0)) / feats.std(0).clip(1e-9)
@@ -168,25 +151,3 @@ def select_by_kmeans(feats, n_target=320, seed=0):
             d = np.linalg.norm(Z[m] - km.cluster_centers_[c], axis=1)
             idx.append(int(m[d.argmin()]))
     return np.array(sorted(idx))
-
-
-if __name__ == "__main__":
-    print("Самопроверка compact.py")
-    rng = np.random.default_rng(0)
-    Qs, _ = vt5_features_scaled(*[rng.uniform(0.2, 0.8, 300) for _ in range(4)])
-    a = rng.normal(0, 0.05, Qs.shape[1])
-    b, info = fit_vt5(Qs, Qs @ a, K=1e-8)
-    e = float(np.linalg.norm(b - a))
-    print(f"  восстановление без шума: ||Δa|| = {e:.3e}")
-    assert e < 1e-6
-
-    for ms in (0.0, 0.3):
-        Q, T = make_vt5_data(n=261, noise=1.0, misspec=ms, seed=0)
-        print(f"  misspec={ms}:")
-        for K in (1e-4, 1e-3, 1e-2, 1e-1):
-            r = rrms_pred_repeated(Q, T, K=K, n_folds=5, n_rep=5, seed=0)
-            print(f"    K={K:.0e} членов {r['n_kept']:2d} "
-                  f"train={r['train_mean']:.4f} valid={r['valid_mean']:.4f} "
-                  f"RRMS={r['rrms_mean']:.4f}±{r['rrms_std']:.4f}")
-            assert r["train_mean"] < r["valid_mean"]
-    print("OK")

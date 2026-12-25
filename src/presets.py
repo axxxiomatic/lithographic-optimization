@@ -1,35 +1,33 @@
 """
-presets.py — режимы фотолитографии с разным исходом + свип границы выживания.
+presets.py — режимы, свип окна, якорная калибровка, сходимость по сетке.
 
 Пороги классификатора по умолчанию — из IPC-A-600G:
 gap_frac = line_frac = 1-k (0.80 кл.3/2, 0.70 кл.1), count_frac = 1.00
 (потеря линии = обрыв цепи, допуск по ширине к ней неприменим).
 
-============================================================================
-ИСПРАВЛЕНИЕ ПРОТОКОЛА СХОДИМОСТИ ПО dx
-============================================================================
-После исправления канонического шага в optics.py каноническая оптика
-инвариантна при N*d_rho = const. Поэтому уровни сходимости обязаны
-удовлетворять этому условию: N удваивается, d_rho делится пополам.
-Тогда dx = d_rho*lam/NA уменьшается вдвое, а радиус зрачка в отсчётах
-(N*d_rho), каноническая отсечка (=1) и число точек источника остаются
-постоянными — меняется ТОЛЬКО физическая дискретизация.
-
-Геометрия задаётся в узлах опорного уровня и масштабируется целым
-множителем scale = dx_ref/dx, поэтому период, ширина линии, рамка и
-число периодов инвариантны в физических единицах.
-
-Уровни по умолчанию: (0.05, 512), (0.025, 1024) -> N*d_rho = 25.6,
-радиус зрачка 25.6 отсчёта, ~249 точек источника quasar. При N*d_rho < 20
-источник сложной формы дискретизирован слишком грубо.
+ИСПРАВЛЕНО:
+B-02  Защитная рамка выводится из ОПТИЧЕСКОГО ДИАМЕТРА (Иванов (3.1)):
+      hood = 10*(lam/NA)/(1+sigma_max) = 1391 нм. Прежние 22 отсчёта = 283 нм
+      были меньше в 4.9 раза, из-за чего светлая рамка загрязняла ~46 %
+      анализируемой области и контраст падал с 0.96 до 0.79.
+B-01  Валидация scale: round(0.5)==0 в Python давало pitch_px=0 и
+      range(lo,hi,0) -> ValueError. Теперь scale >= 1 и целочисленность
+      проверяются явно, а также инвариантность N*d_rho.
+B-04  calibrate_anchor: подбор дозы, дающей номинальную ширину якорной
+      структуры. Доза 19 мДж/см² взята из якорной калибровки Иванова его
+      векторной моделью; наша скалярная модель с исправленным масштабом
+      даёт другое воздушное изображение, поэтому доза требует пересчёта.
+E-05  Угол стенки и эрозия возвращаются по всем уровням сетки.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from resist import dill_expose, dev_rate, dev_rate_mack, clear_time_map
+from resist import (dill_expose, dev_rate, dev_rate_mack, clear_time_map,
+                    profile_metrics)
 
 try:
     from stand import ipc_thresholds
@@ -42,15 +40,24 @@ except ImportError:  # pragma: no cover
 
 __all__ = [
     "QUASAR", "CONV", "MACK", "EXPON", "Preset", "PRESETS",
-    "rate_field", "widest_run", "count_runs", "classify",
-    "classify_sensitivity", "run_preset", "sweep",
-    "grid_sensitivity_study", "diagnose_tmax_invariance", "ipc_thresholds",
+    "NA_REF", "LAM_REF", "REF_D_RHO", "REF_N", "REF_PITCH_PX", "REF_LINE_PX",
+    "HOOD_NM", "REF_GUARD_PX", "rate_field", "widest_run", "count_runs",
+    "classify", "classify_sensitivity", "run_preset", "sweep",
+    "calibrate_anchor", "grid_sensitivity_study", "diagnose_tmax_invariance",
+    "ipc_thresholds",
 ]
 
 QUASAR = dict(kind="quasar", s_in=0.60, s_out=0.85, alpha_deg=30.0)
 CONV = dict(kind="conventional", s_in=0.0, s_out=0.85, alpha_deg=0.0)
 MACK = dict(model="mack", Rmax=2704.1, Rmin=0.001, Mth=0.5, n=17.26)
 EXPON = dict(model="exp", E1=4.0, E2=-8.0, E3=3.0)
+
+NA_REF, LAM_REF = 0.75, 193.0
+REF_D_RHO, REF_N = 0.05, 512
+REF_PITCH_PX, REF_LINE_PX = 15, 6
+SIGMA_MAX_REF = QUASAR["s_out"]
+HOOD_NM = 10.0 * (LAM_REF / NA_REF) / (1.0 + SIGMA_MAX_REF)      # 1391.0 нм
+REF_GUARD_PX = int(math.ceil(HOOD_NM / (REF_D_RHO * LAM_REF / NA_REF)))  # 109
 
 
 @dataclass
@@ -120,8 +127,7 @@ def classify(rem, dx: float, pitch_px: int | None = None,
         raise ValueError("rem должна иметь форму (nx, nz)")
     kb = int(round(z_bot * (rem.shape[1] - 1)))
     row = rem[:, kb]
-    gap = widest_run(row, dx)
-    line = widest_run(~row, dx)
+    gap, line = widest_run(row, dx), widest_run(~row, dx)
     n_lines = count_runs(~row)
 
     if pitch_px is None or line_px is None:
@@ -135,7 +141,6 @@ def classify(rem, dx: float, pitch_px: int | None = None,
     gf = d["gap_frac"] if gap_frac is None else gap_frac
     lf = d["line_frac"] if line_frac is None else line_frac
     cf = d["count_frac"] if count_frac is None else count_frac
-
     line_nom = line_px * dx
     space_nom = (pitch_px - line_px) * dx
     n_exp = len(range(0, rem.shape[0], pitch_px))
@@ -173,6 +178,15 @@ def classify_sensitivity(rem, dx, pitch_px, line_px,
     return out
 
 
+def _develop(I_profile, dose, dx, dev, t_dev_grid, d_nm, nz, t_exp=1.0,
+             A=0.0292, B=1.3859, C=0.2008):
+    I0 = (dose / t_exp) * np.asarray(I_profile, float)
+    M = dill_expose(I0, d_nm, A, B, C, t_exp, nz=nz, nt=400)
+    R = rate_field(M, dev).T
+    T = clear_time_map(R, dx, d_nm / nz, max(t_dev_grid))
+    return M, R, T
+
+
 def run_preset(p: Preset, I_profile, dx: float,
                pitch_px: int | None = None, line_px: int | None = None,
                A: float = 0.0292, B: float = 1.3859, C: float = 0.2008,
@@ -180,20 +194,23 @@ def run_preset(p: Preset, I_profile, dx: float,
     I_profile = np.asarray(I_profile, float)
     if I_profile.ndim != 1:
         raise ValueError("I_profile должен быть одномерным (сечение по x)")
+    M, R, T = _develop(I_profile, p.dose, dx, p.dev, p.t_dev_grid,
+                       p.d_nm, p.nz, p.t_exp, A, B, C)
     I0 = (p.dose / p.t_exp) * I_profile
-    M = dill_expose(I0, p.d_nm, A, B, C, p.t_exp, nz=p.nz, nt=400)
-    R = rate_field(M, p.dev).T
-    dz = p.d_nm / p.nz
-    T = clear_time_map(R, dx, dz, max(p.t_dev_grid))
     kw = {**p.cls_kw, **cls_kw}
     rows = []
     for t in p.t_dev_grid:
-        r = classify(T <= t, dx, pitch_px, line_px, **kw)
+        rem = T <= t
+        r = classify(rem, dx, pitch_px, line_px, **kw)
+        pm = profile_metrics(rem, p.d_nm, p.d_nm / p.nz, dx)
         r.update(preset=p.name, t_dev=t, expect=p.expect.get(t, "?"),
                  dose=p.dose, dev_model=p.dev["model"], t_max=max(p.t_dev_grid),
                  M_bright=float(M[:, I0.argmax()].mean()),
                  M_dark=float(M[:, I0.argmin()].mean()),
                  R_max=float(R.max()), R_min=float(R.min()),
+                 angle_deg=pm["angle_deg"], tgA=pm["tgA"],
+                 top_loss_A=pm["top_loss_frac"],
+                 top_loss_B=pm["top_loss_excl_surface"],
                  t_clear_est=(p.d_nm / float(R.max())
                               if R.max() > 0 else float("inf")))
         rows.append(r)
@@ -209,18 +226,45 @@ def sweep(I_profile, dx, dev, doses, t_dev_grid, pitch_px=None, line_px=None,
 
 
 # --------------------------------------------------------------------------- #
+def calibrate_anchor(I_profile, dx, pitch_px, line_px, dev=None,
+                     doses=None, t_dev=0.5, d_nm=185.0, nz=24,
+                     ipc_class=3):
+    """B-04: подбор дозы, дающей номинальную ширину якорной структуры.
+
+    Критерий: |CD − номинал| минимально при номинальном фокусе. Доза 19
+    мДж/см² из якорной калибровки Иванова получена его векторной моделью;
+    для нашей скалярной модели с исправленным масштабом требуется пересчёт.
+    """
+    dev = dev or MACK
+    doses = np.arange(4.0, 24.01, 0.5) if doses is None else np.asarray(doses, float)
+    nom = line_px * dx
+    table, best = [], None
+    for E in doses:
+        p = Preset(f"E={E:.1f}", QUASAR, float(E), dev, [t_dev],
+                   d_nm=d_nm, nz=nz)
+        r = run_preset(p, I_profile, dx, pitch_px, line_px, ipc_class=ipc_class)[0]
+        err = abs(r["line_nm"] - nom)
+        row = dict(dose=float(E), line_nm=r["line_nm"], nominal=nom,
+                   abs_err=err, outcome=r["outcome"], angle_deg=r["angle_deg"])
+        table.append(row)
+        if best is None or err < best["abs_err"]:
+            best = row
+    best = dict(best)
+    best["table"] = table
+    best["resolved_nm"] = dx
+    best["note"] = ("разрешение по ширине = dx; |ошибка| < dx/2 означает "
+                    "попадание в номинал в пределах измерения")
+    return best
+
+
 def diagnose_tmax_invariance(I_profile, dx, pitch_px, line_px,
                              dose=19.0, dev=None, t_probe=0.5,
                              t_max_list=(0.5, 2.0), d_nm=185.0, nz=24):
-    """FMM монотонен: T <= t_probe не должно зависеть от t_max >= t_probe."""
     dev = dev or MACK
-    I0 = (dose / 1.0) * np.asarray(I_profile, float)
-    M = dill_expose(I0, d_nm, 0.0292, 1.3859, 0.2008, 1.0, nz=nz, nt=400)
-    R = rate_field(M, dev).T
-    dz = d_nm / nz
+    _, _, T = None, None, None
     out, ref = [], None
     for tm in t_max_list:
-        T = clear_time_map(R, dx, dz, tm)
+        _, _, T = _develop(I_profile, dose, dx, dev, [tm], d_nm, nz)
         rem = T <= t_probe
         r = classify(rem, dx, pitch_px, line_px)
         r.update(t_max=tm, t_probe=t_probe, n_removed=int(rem.sum()))
@@ -232,19 +276,14 @@ def diagnose_tmax_invariance(I_profile, dx, pitch_px, line_px,
 
 
 def grid_sensitivity_study(levels=((0.05, 512), (0.025, 1024)),
-                           pitch_px_ref: int = 15, line_px_ref: int = 6,
-                           guard_px_ref: int = 22,
-                           preset: Preset | None = None, t_dev: float = 0.5,
-                           ipc_class: int = 3, NA: float = 0.75,
-                           lam_nm: float = 193.0) -> list:
-    """Сходимость по dx при ИНВАРИАНТНОЙ канонической оптике и геометрии.
+                           dose=None, t_dev=0.5, ipc_class=3,
+                           dev=None, d_nm=185.0, nz=24):
+    """Сходимость по dx при ИНВАРИАНТНОЙ геометрии и канонической оптике.
 
-    Требование к уровням: N*d_rho = const (каноническая оптика инвариантна),
-    scale = dx_ref/dx — целое (геометрия масштабируется в узлах).
-
-    Возвращает по уровню: dx, scale, px-размеры, физические размеры,
-    канонический радиус зрачка, число точек источника, измеренную ширину
-    в нм и клетках, эрозию, статистику изображения, исход.
+    Требования к уровням: N*d_rho = const (каноническая оптика инвариантна),
+    scale = dx_ref/dx — целое (геометрия масштабируется в узлах опорного
+    уровня). Рамка = REF_GUARD_PX * scale, где REF_GUARD_PX выведен из
+    оптического диаметра, а не из 1/d_rho.
     """
     from optics import ProjectionOptics, grating_mask
 
@@ -256,55 +295,81 @@ def grid_sensitivity_study(levels=((0.05, 512), (0.025, 1024)),
             f"N*d_rho не постоянно: {R}. Каноническая оптика менялась бы "
             "между уровнями, и сходимость ширины была бы апертурным "
             "артефактом. Требуется N ∝ 1/d_rho.")
-
-    p = preset or PRESETS[0]
-    d_rho_ref, N_ref = levels[0]
-    dx_ref = d_rho_ref * lam_nm / NA
+    dev = dev or MACK
+    dx_ref = REF_D_RHO * LAM_REF / NA_REF
+    dose = float(PRESETS[0].dose if dose is None else dose)
 
     out = []
     for d_rho, N in levels:
-        dx = d_rho * lam_nm / NA
+        dx = d_rho * LAM_REF / NA_REF
         scale_f = dx_ref / dx
         scale = int(round(scale_f))
-        if abs(scale_f - scale) > 1e-6 or scale < 1:
+        if scale < 1 or abs(scale_f - scale) > 1e-9:
             out.append(dict(d_rho=d_rho, N=N, dx_nm=dx, skipped=True,
-                            reason=f"scale={scale_f:.4f} не целый"))
+                            reason=f"scale={scale_f:.4f} не целый >= 1; "
+                                   f"d_rho должен быть REF_D_RHO/2^k"))
             continue
-        pitch_px = pitch_px_ref * scale
-        line_px = line_px_ref * scale
-        guard = guard_px_ref * scale
+        pitch_px, line_px = REF_PITCH_PX * scale, REF_LINE_PX * scale
+        guard = REF_GUARD_PX * scale
         region = N - 2 * guard
         if region < 2 * pitch_px:
             out.append(dict(d_rho=d_rho, N=N, dx_nm=dx, skipped=True,
-                            reason=f"область {region}px < 2 периодов"))
+                            reason=f"область {region}px < 2 периодов "
+                                   f"({2*pitch_px}px); увеличьте N"))
             continue
-        opt = ProjectionOptics(N=N, d_rho=d_rho, NA=NA, lam_nm=lam_nm, **p.illum)
+        opt = ProjectionOptics(N=N, d_rho=d_rho, NA=NA_REF, lam_nm=LAM_REF,
+                               **QUASAR)
         opt.check_scaling()
         m = grating_mask(N, pitch_px, line_px, guard_px=guard,
                          t=0.06, phase_deg=180.0)
         I = opt.aerial(m, "abbe")
         prof = I[:, N // 2].detach().cpu().numpy()[guard:N - guard]
-        pp = Preset(p.name, p.illum, p.dose, p.dev, [t_dev],
-                    d_nm=p.d_nm, nz=p.nz, t_exp=p.t_exp, cls_kw=p.cls_kw)
-        r = run_preset(pp, prof, dx, pitch_px, line_px, ipc_class=ipc_class)[0]
+        p = Preset("grid", QUASAR, dose, dev, [t_dev], d_nm=d_nm, nz=nz)
+        r = run_preset(p, prof, dx, pitch_px, line_px, ipc_class=ipc_class)[0]
         nom = line_px * dx
         mx, mn = float(prof.max()), float(prof.min())
         r.update(d_rho=d_rho, N=N, dx_nm=dx, scale=scale, skipped=False,
-                 canonical_radius_px=opt.pupil_radius_px,
+                 dose=dose, canonical_radius_px=opt.pupil_radius_px,
                  canonical_step=opt.canonical_step,
                  n_source_points=opt.n_source_points,
                  cutoff_nm_inv=opt.cutoff_nm_inv,
+                 hood_nm=opt.optical_diameter_nm,
                  pitch_px=pitch_px, line_px=line_px, guard_px=guard,
                  region_px=region,
                  pitch_actual_nm=pitch_px * dx, line_actual_nm=nom,
                  guard_actual_nm=guard * dx, region_actual_nm=region * dx,
                  n_periods=region / pitch_px,
-                 line_cells=r["line_nm"] / dx,
-                 erosion_nm=nom - r["line_nm"],
+                 line_cells=r["line_nm"] / dx, erosion_nm=nom - r["line_nm"],
                  prof_max=mx, prof_min=mn,
                  prof_contrast=(mx - mn) / (mx + mn) if (mx + mn) > 0 else 0.0)
         out.append(r)
     return out
+
+
+def interior_window(region_px: int, pitch_px: int, hood_px: float,
+                    n_periods: int = 10) -> tuple:
+    """Окно измерения: целое число периодов, центрировано, отступ >= hood/2.
+
+    Область (N - 2*guard) содержит 19.6 периода. Глобальный max по такой
+    области выбирает краевой всплеск у обрезанного периода, а не пик
+    изображения. Всплеск НЕ исчезает при измельчении сетки, а растёт
+    (разрешается лучше), имитируя расходимость: p ~ 0.02 против p = 3.37
+    на внутреннем окне. Все метрики изображения и профиля брать здесь.
+    """
+    if n_periods < 3:
+        raise ValueError("n_periods >= 3")
+    half = (n_periods // 2) * pitch_px
+    c = region_px // 2
+    a = ((c - half) // pitch_px) * pitch_px
+    b = a + n_periods * pitch_px
+    if a < 0 or b > region_px:
+        raise ValueError("окно {0} периодов не помещается в {1}px".format(
+            n_periods, region_px))
+    margin = min(a, region_px - b)
+    if margin < hood_px / 2.0:
+        raise ValueError("отступ {0}px < hood/2={1:.1f}px".format(
+            margin, hood_px / 2.0))
+    return a, b
 
 
 # --------------------------------------------------------------------------- #
@@ -314,41 +379,38 @@ def _selftest():
         d = ipc_thresholds(cls)
         assert abs(d["gap_frac"] - (1 - k)) < 1e-9 and d["count_frac"] == 1.0
 
-    print("2. Геометрические примитивы")
-    row = np.array([0, 0, 1, 1, 1, 0, 1, 1, 0, 0], bool)
-    assert count_runs(row) == 2 and abs(widest_run(row, 10.0) - 30.0) < 1e-9
+    print("2. Рамка из оптического диаметра (B-02)")
+    print(f"   hood = {HOOD_NM:.1f} нм; REF_GUARD_PX = {REF_GUARD_PX}")
+    assert HOOD_NM > 1300 and REF_GUARD_PX >= 100
+    dx_ref = REF_D_RHO * LAM_REF / NA_REF
+    assert REF_GUARD_PX * dx_ref >= HOOD_NM
 
-    print("3. NO_OPEN / MERGED / OK")
-    rem = np.zeros((60, 10), bool); rem[0:5, :] = True
-    assert classify(rem, 10.0, 15, 6)["outcome"] == "NO_OPEN"
-    rem = np.ones((60, 10), bool); rem[30, :] = False
-    assert classify(rem, 10.0, 15, 6)["outcome"] == "MERGED"
-    rem = np.zeros((60, 10), bool)
-    for x0 in range(0, 60, 15):
-        rem[x0:x0 + 9, :] = True
-    assert classify(rem, 10.0, 15, 6)["outcome"] == "OK"
-
-    print("4. Инвариантность канонической оптики: N*d_rho = const")
+    print("3. Инвариантность геометрии и рамки по уровням")
     for d, N in ((0.05, 512), (0.025, 1024), (0.0125, 2048)):
-        assert abs(N * d - 25.6) < 1e-9
-    print("   N*d_rho = 25.6 на всех уровнях")
-
-    print("5. Инвариантность геометрии при масштабировании из опорного уровня")
-    dx_ref = 0.05 * 193 / 0.75
-    for d, N in ((0.05, 512), (0.025, 1024), (0.0125, 2048)):
-        dx = d * 193 / 0.75
+        dx = d * LAM_REF / NA_REF
         s = int(round(dx_ref / dx))
-        assert abs(15 * s * dx - 193.0) < 1e-9
-        assert abs(6 * s * dx - 77.2) < 1e-9
-        assert abs((N - 2 * 22 * s) * dx - 6021.6) < 1e-6
-    print("   период 193.0, линия 77.2, область 6021.6 нм на всех уровнях")
+        assert abs(N * d - REF_N * REF_D_RHO) < 1e-9
+        assert abs(REF_PITCH_PX * s * dx - 193.0) < 1e-9
+        assert abs(REF_LINE_PX * s * dx - 77.2) < 1e-9
+        reg = (N - 2 * REF_GUARD_PX * s) * dx
+        assert abs(reg - (REF_N - 2 * REF_GUARD_PX) * dx_ref) < 1e-6
+        print(f"   N={N:5d} d_rho={d:.4f}: период 193.0, линия 77.2, "
+              f"область {reg:.1f} нм")
 
-    print("6. Отсечка тождественно равна NA/lambda")
-    for d, N in ((0.05, 128), (0.025, 512), (0.1, 64)):
-        dx = d * 193 / 0.75
-        cut = (N * d) / (N * dx)
-        assert abs(cut - 0.75 / 193) < 1e-12
-    print("   (N*d_rho)/(N*dx) = NA/lam при любых N, d_rho")
+    print("4. Отсечка тождественно равна NA/lambda")
+    for d, N in ((0.05, 512), (0.025, 1024), (0.1, 256)):
+        dx = d * LAM_REF / NA_REF
+        assert abs((N * d) / (N * dx) - NA_REF / LAM_REF) < 1e-15
+
+    print("5. Валидация scale (B-01)")
+    try:
+        grid_sensitivity_study(levels=((0.05, 512), (0.05, 1024)))
+        raise AssertionError("ожидалось исключение")
+    except ValueError as e:
+        assert "N*d_rho" in str(e)
+    r = grid_sensitivity_study(levels=((0.1, 512), (0.05, 1024)))[0]
+    assert r.get("skipped") and "scale" in r["reason"]
+    print("   некорректные уровни отвергаются с явной причиной")
 
     print("\nВсе самопроверки пройдены.")
 

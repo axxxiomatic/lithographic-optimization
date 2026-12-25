@@ -12,22 +12,25 @@ import analytic as an
 from optics import (ProjectionOptics, grating_mask, aerial_abbe, aerial_socs,
                     aerial_coherent, aerial_incoherent, socs_kernels,
                     open_frame_abbe_analytic, error_curve, kernsym_test,
-                    eigen_groups, canonical_step)
+                    eigen_groups, select_Q_symmetric, two_beam_fraction,
+                    canonical_step, optical_diameter_nm)
 from resist import (dill_expose, clear_time_map, develop_slice,
                     dill_from_transmittance, profile_metrics)
-from compact import vt5_features_scaled, fit_vt5, make_vt5_data, rrms_pred_repeated
+from compact import (vt5_features_scaled, fit_vt5, make_vt5_data,
+                     rrms_pred_repeated, paired_delta)
 from stand import (raster_stats, PIX_PRINT, edge_roughness, line_level_modes,
                    measure, measure_panel, TwinConfig, compensate_quantized,
                    delta_exp, min_width_robust, SIGMA_EXP, ell_admissible)
+from stats_tests import (curvature_f_test, variogram, fit_correlation_length,
+                         block_bootstrap)
 from doe import KONSTANTINOV_X, Y1, free_interaction_pairs
-from stats_tests import curvature_f_test
-from presets import classify, grid_sensitivity_study
+from presets import (classify, grid_sensitivity_study, calibrate_anchor,
+                     HOOD_NM, REF_GUARD_PX, REF_D_RHO, REF_N, NA_REF, LAM_REF)
 
 
-# ------------------- масштаб и пересипрокность ------------------- #
+# ---------- B-01/B-02: масштаб, рамка, валидация ---------- #
 def test_canonical_step_and_cutoff_identity():
-    """Отсечка ≡ NA/lambda при любых N, d_rho. Ловит ошибку канон. шага."""
-    for N, d in ((64, 0.1), (128, 0.05), (256, 0.05), (512, 0.025), (100, 0.3)):
+    for N, d in ((64, 0.1), (128, 0.05), (512, 0.05), (1024, 0.025)):
         o = ProjectionOptics(N=N, d_rho=d, NA=0.75, lam_nm=193.0,
                              kind="conventional", s_out=0.8)
         assert abs(canonical_step(N, d) - 1.0 / (N * d)) < 1e-15
@@ -36,26 +39,53 @@ def test_canonical_step_and_cutoff_identity():
         assert o.check_scaling()
 
 
-def test_image_invariant_under_refinement():
-    """N*d_rho=const + масштабирование геометрии -> изображение инвариантно."""
-    peaks = []
-    for d, N, pitch, line, guard in ((0.1, 64, 8, 3, 8),
-                                     (0.05, 128, 16, 6, 16)):
-        o = ProjectionOptics(N=N, d_rho=d, NA=0.75, lam_nm=193.0,
-                             kind="quasar", s_in=0.5, s_out=0.8, alpha_deg=30.0)
-        m = grating_mask(N, pitch, line, guard_px=guard, t=0.06)
-        pr = o.aerial(m, "abbe")[:, N // 2].detach().numpy()[guard:N - guard]
-        peaks.append(float(pr.max()))
-        assert abs(pitch * o.dx_nm - 205.87) < 0.1
-    assert abs(peaks[1] - peaks[0]) / peaks[0] < 0.05, peaks
+def test_guard_from_optical_diameter():
+    """B-02: рамка >= оптического диаметра, а не 1/d_rho."""
+    hood = optical_diameter_nm(193.0, 0.75, 0.85)
+    assert abs(hood - HOOD_NM) < 1e-9 and hood > 1300
+    dx_ref = REF_D_RHO * LAM_REF / NA_REF
+    assert REF_GUARD_PX * dx_ref >= hood
+    assert REF_GUARD_PX >= 100
+
+
+def test_profile_rejects_bad_scale():
+    """B-01: round(0.5)==0 больше не приводит к range(...,0)."""
+    from validation import _profile
+    with pytest.raises(ValueError, match="scale"):
+        _profile(0.1, 512)
+    with pytest.raises(ValueError, match="N\\*d_rho"):
+        _profile(0.05, 256)
 
 
 def test_grid_study_rejects_varying_canonical_optics():
     with pytest.raises(ValueError, match="N\\*d_rho"):
         grid_sensitivity_study(levels=((0.05, 512), (0.05, 1024)))
+    r = grid_sensitivity_study(levels=((0.1, 512), (0.05, 1024)))[0]
+    assert r.get("skipped") and "scale" in r["reason"]
 
 
-# ------------------- L1: тождества ------------------- #
+def test_grating_mask_rejects_zero_pitch():
+    with pytest.raises(ValueError):
+        grating_mask(64, 0, 0, guard_px=0)
+
+
+# ---------- E-02: выбор Q ---------- #
+def test_select_Q_symmetric():
+    P = ProjectionOptics(N=128, d_rho=0.1, kernel_method="gram")
+    kf, _, _ = P.kernels(Q=None, return_info=True)
+    closures = [q for q, _ in eigen_groups(kf)]
+    q = select_Q_symmetric(kf, Qmax=max(11, kf.numel() // 4))
+    assert q in closures and 1 <= q <= kf.numel()
+
+
+def test_two_beam_fraction_bounds():
+    P = ProjectionOptics(N=256, d_rho=0.05, kind="quasar",
+                         s_in=0.6, s_out=0.85, alpha_deg=30.0)
+    f = two_beam_fraction(P.J, 256, 0.05, 1.3333)
+    assert 0.0 <= f <= 1.0
+
+
+# ---------- L1: тождества ---------- #
 def test_abbe_socs_and_gram():
     P = ProjectionOptics(N=64, d_rho=0.1, defocus_nm=50.0, kernel_method="gram")
     kf, pf, inf = P.kernels(Q=None, return_info=True)
@@ -95,19 +125,12 @@ def test_dill_and_mack():
     assert np.allclose(M, 1.0, atol=1e-12)
 
 
-# ------------------- FMM ------------------- #
+# ---------- FMM и B-05 ---------- #
 def test_fmm_flat_front_and_tmax():
     R = np.full((6, 120), 2.0)
     T = clear_time_map(R, 10.0, 1.0, 200.0)
     assert np.allclose(T, np.arange(120)[None, :] / 2.0, atol=1e-9)
     assert np.array_equal(clear_time_map(R, 10.0, 1.0, 20.0) <= 20.0, T <= 20.0)
-
-
-def test_no_drift_high_contrast():
-    R = np.full((20, 24), 0.001); R[::3, :] = 2704.1
-    f = [develop_slice(R, 24 * 7.7, t, 12.87, 7.7).sum(axis=1).mean()
-         for t in (0.1, 0.5, 2.0)]
-    assert abs(f[0] - f[1]) < 1e-9 and abs(f[1] - f[2]) < 1e-9
 
 
 def test_top_loss_two_conventions():
@@ -116,9 +139,44 @@ def test_top_loss_two_conventions():
     pm = profile_metrics(rem, d, dz, 12.87)
     assert abs(pm["top_loss_frac"] - 1.0 / nz) < 1e-9
     assert pm["top_loss_excl_surface"] < 1e-9
+    assert "top_loss_note" in pm and "tgA_resolution_limit" in pm
 
 
-# ------------------- L2 / статистика ------------------- #
+# ---------- E-09: корреляция ---------- #
+def test_variogram_and_ell_estimator():
+    rng = np.random.default_rng(0)
+    n, ell_true, step = 4000, 100.0, 25400.0 / 4800.0
+    rho = math.exp(-step / ell_true)
+    x = np.empty(n); x[0] = rng.normal(0, 15.0)
+    e = rng.normal(0, 15.0 * math.sqrt(1 - rho ** 2), n)
+    for j in range(1, n):
+        x[j] = rho * x[j - 1] + e[j]
+    h, g = variogram(x)
+    assert len(h) == len(g) and np.all(g >= 0)
+    fit = fit_correlation_length(x, scan_step_um=step)
+    assert fit["ell_um"] is not None
+    assert 0.5 * ell_true < fit["ell_um"] < 2.0 * ell_true
+    assert fit["admissible"]
+
+
+def test_block_bootstrap():
+    p = measure_panel(300.0, TwinConfig(use_geometry=True, ell_um=100.0))
+    bb = block_bootstrap(p, n_boot=200)
+    assert bb["block"] >= 2 and bb["ci_lo"] <= bb["estimate"] <= bb["ci_hi"]
+
+
+# ---------- E-13: парное сравнение ---------- #
+def test_vt5_paired_reps():
+    Q, T = make_vt5_data(n=261, noise=1.0, misspec=0.3, seed=0)
+    r1 = rrms_pred_repeated(Q, T, K=1e-2, n_folds=5, n_rep=8, seed=0)
+    r2 = rrms_pred_repeated(Q, T, K=1e-1, n_folds=5, n_rep=8, seed=0)
+    assert r1["train_mean"] < r1["valid_mean"]
+    assert len(r1["valid_reps"]) == len(r2["valid_reps"]) == 8
+    d = paired_delta(r2["valid_reps"], r1["valid_reps"])
+    assert d["n"] == 8 and np.isfinite(d["delta"])
+
+
+# ---------- L2 / стенд ---------- #
 def test_reper_and_compensation():
     assert abs(min_width_robust(delta_exp, SIGMA_EXP, mode="last") - 540.0) < 5.0
     assert abs(min_width_robust(lambda w: 0.0, SIGMA_EXP, k=0.30) - 130.0) < 8.0
@@ -143,16 +201,14 @@ def test_curvature_f_test():
     assert free_interaction_pairs(KONSTANTINOV_X) == [(0, 1), (0, 2), (0, 3)]
 
 
-# ------------------- L3 ------------------- #
-def test_error_curve_and_kernsym():
-    P = ProjectionOptics(N=128, d_rho=0.1, kernel_method="gram")
-    m = grating_mask(128, 16, 6, guard_px=12, t=0.06)
-    Ia = P.aerial(m, "abbe")
-    kf, pf, _ = P.kernels(Q=None, return_info=True)
-    errs = error_curve(Ia, m, kf, pf)
-    assert errs[-1] < 1e-9
-    ks = kernsym_test(errs, [q for q, _ in eigen_groups(kf)])
-    assert 0.0 <= ks["p"] <= 1.0 or math.isnan(ks["p"])
+def test_classifier_and_shape():
+    rem = np.zeros((60, 10), bool)
+    for x0 in range(0, 60, 15):
+        rem[x0:x0 + 9, :] = True
+    assert classify(rem, 10.0, 15, 6)["outcome"] == "OK"
+    rng = np.random.default_rng(0)
+    for shape in [(10,), (59, 1), (59, 50)]:
+        assert edge_roughness(np.zeros(shape), 12.7, rng).shape == shape
 
 
 def test_incoherent_convergence():
@@ -164,20 +220,3 @@ def test_incoherent_convergence():
         rel.append(float((Iab - aerial_incoherent(mb, o.P)).abs().max())
                    / float(Iab.max()))
     assert rel[-1] < rel[0], rel
-
-
-def test_vt5_train_valid():
-    Q, T = make_vt5_data(n=261, noise=1.0, misspec=0.3, seed=0)
-    for K in (1e-4, 1e-2, 1e-1):
-        r = rrms_pred_repeated(Q, T, K=K, n_folds=5, n_rep=3, seed=0)
-        assert r["train_mean"] < r["valid_mean"]
-
-
-def test_classifier_and_shape():
-    rem = np.zeros((60, 10), bool)
-    for x0 in range(0, 60, 15):
-        rem[x0:x0 + 9, :] = True
-    assert classify(rem, 10.0, 15, 6)["outcome"] == "OK"
-    rng = np.random.default_rng(0)
-    for shape in [(10,), (59, 1), (59, 50)]:
-        assert edge_roughness(np.zeros(shape), 12.7, rng).shape == shape

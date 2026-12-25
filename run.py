@@ -3,13 +3,10 @@
 run.py — эксперимент на уровнях доказательности L1–L3.
 
   python run.py --quick --trace
-  python run.py --fine-grid          # + третий уровень сетки (dx=3.2 нм)
+  python run.py --fine-grid
   python run.py --only L1
 
-ИСПРАВЛЕНО: утверждения и запреты УСЛОВНЫ и адресуют новые проверки
-L1.14 (масштаб), L1.15 (инвариантность изображения), L3.1a (сходимость
-воздушного изображения). Ширина линии не разблокируется, пока не сошлось
-само изображение — иначе это апертурный артефакт.
+B-06: утверждения и запреты УСЛОВНЫ и адресуют конкретные проверки.
 """
 from __future__ import annotations
 
@@ -41,16 +38,20 @@ def _passed(by, lid):
     return c is not None and c.passed is True
 
 
-def _note_has(by, lid, token):
+def _note(by, lid):
     c = by.get(lid)
-    return c is not None and token in str(c.note)
+    return str(c.note) if c is not None else ""
 
 
-def _se(by, lid):
+def _has(by, lid, token):
+    return token in _note(by, lid)
+
+
+def _val(by, lid, key):
     c = by.get(lid)
     if c is None or not isinstance(c.value, dict):
         return None
-    return c.value.get("delta_in_SE")
+    return c.value.get(key)
 
 
 def main():
@@ -74,7 +75,7 @@ def main():
     print("\n" + V.L4_ABSENT)
 
     summaries, errors, all_checks = [], {}, []
-    plan = [("L1", lambda: V.run_L1(N=64, d_rho=0.1)),
+    plan = [("L1", lambda: V.run_L1(N=64, d_rho=0.1, quick=a.quick)),
             ("L2", V.run_L2),
             ("L3", lambda: V.run_L3(N=a.N, d_rho=a.d_rho,
                                     quick=a.quick, fine_grid=a.fine_grid))]
@@ -124,21 +125,28 @@ def main():
         if a.only and lv != a.only:
             print(f"    {lv} — не выполнялся (--only {a.only})")
 
-    if _passed(by, "L1.14"):
+    scale_ok = _passed(by, "L1.14")
+    if scale_ok:
         print("    физический масштаб (отсечка ≡ NA/λ) — ПОДТВЕРЖДЁН (L1.14)")
     if _passed(by, "L1.15"):
         print("    инвариантность изображения при измельчении — "
               "ПОДТВЕРЖДЕНА (L1.15)")
-    if _passed(by, "L3.1a") and _passed(by, "L3.1"):
-        print("    ширина линии — РАЗБЛОКИРОВАНА (сошлись и изображение L3.1a, "
-              "и ширина L3.1)")
+    if _passed(by, "L3.0c"):
+        print(f"    якорная калибровка дозы — попадание в номинал "
+              f"({_val(by,'L3.0b','dose')} мДж/см², L3.0b/c)")
+    if scale_ok and _passed(by, "L3.1a") and _passed(by, "L3.1"):
+        print("    ширина линии — РАЗБЛОКИРОВАНА (сошлись и изображение, и ширина)")
+    if _passed(by, "L3.1b"):
+        print("    угол стенки ≥ 85° на ВСЕХ уровнях сетки (L3.1b)")
     if _passed(by, "L3.14"):
-        print("    угол стенки ≥ 85° — ПОДТВЕРЖДЁН (L3.14)")
-    if _note_has(by, "L3.9b.с misspec", "ВОСПРОИЗВЕДЁН"):
-        sr = _se(by, "L3.9e.с misspec")
-        extra = f"; минимум RRMS_pred острый ({sr} SE)" if sr and sr > 2 else ""
+        print("    потеря по высоте (физическая) ≤ 10 % (L3.14)")
+    if _passed(by, "L3.6"):
+        print("    контраст не превышает двухпучковый предел (L3.6)")
+    if _has(by, "L3.9b.с misspec", "ВОСПРОИЗВЕДЁН"):
+        t_r = _val(by, "L3.9e.с misspec", "t_like")
+        t_v = _val(by, "L3.9d.с misspec", "t_like")
         print(f"    внутренний согласованный оптимум RRMS_pred/valid — "
-              f"ВОСПРОИЗВЕДЁН на синтетике с misspecification{extra}")
+              f"ВОСПРОИЗВЕДЁН (парный t: RRMS {t_r}, valid {t_v})")
     if _passed(by, "L3.11"):
         print("    знак эффекта травления робастен на EF∈[2.8,4.5] (L3.11)")
     if _passed(by, "L3.10"):
@@ -146,30 +154,35 @@ def main():
 
     print("\n  ЧЕГО НЕЛЬЗЯ УТВЕРЖДАТЬ:")
     print("    — привязку к нашей линии (L4 отсутствует);")
-    print("    — точные значения ell и EF (интервалы, не измерены);")
-    if not _passed(by, "L1.14"):
-        print("    — ЛЮБЫЕ численные результаты оптики: канонический масштаб "
-              "не согласован (L1.14 не пройдена);")
-    if not _passed(by, "L3.1a"):
-        print("    — сходимость ширины линии: воздушное изображение не сошлось "
-              "(L3.1a); прежнее совпадение ширин было апертурным артефактом;")
-    elif not _passed(by, "L3.1"):
-        print("    — ширину линии: изображение сошлось, ширина — нет (L3.1);")
+    print("    — точные значения ell и EF (интервалы, не измерены; L3.15);")
+    if not scale_ok:
+        print("    — ЛЮБЫЕ численные результаты оптики: масштаб не "
+              "подтверждён (L1.14);")
+    if not (_passed(by, "L3.1a") and _passed(by, "L3.1")):
+        print("    — ширину линии: изображение или ширина не сошлись;")
     else:
         print("    — эрозию меньше одной клетки finest-сетки;")
     print("    — точное значение tgA (разрешение по углу ограничено dx);")
-    print("    — физическую потерю по высоте по конвенции A (+1/nz); "
-          "использовать top_loss_excl_surface;")
-    if not _note_has(by, "L3.9b.с misspec", "ВОСПРОИЗВЕДЁН"):
+    print("    — физическую потерю по высоте по конвенции A (+1/nz);")
+    if not _has(by, "L3.9b.с misspec", "ВОСПРОИЗВЕДЁН"):
         print("    — воспроизведение минимума RRMS_pred Иванова;")
     else:
         print("    — численные значения Иванова (K=1e-4, 12/17, 0.8 нм);")
-    sd = _se(by, "L3.9d.с misspec")
-    if sd is not None and sd <= 2:
-        print(f"    — остроту минимума valid: {sd} SE (плоский);")
-    if not _note_has(by, "L3.2", "гипотеза подтверждена"):
+    tv = _val(by, "L3.9d.с misspec", "t_like")
+    if tv is not None and abs(tv) <= 2:
+        print(f"    — остроту минимума valid: парный t={tv} (плоский);")
+    if not _has(by, "L3.2", "гипотеза подтверждена"):
         print("    — гипотезу kernsym (L3.2 не подтверждена тестом);")
-    print("    — снятие вырождения (пила, o=65) vs (сглаженная, o=75) (L3.12).")
+    print("    — снятие вырождения (пила, o=65) vs (сглаженная, o=75) (L3.12);")
+    if not a.fine_grid:
+        print("    — границы окна по времени на сошедшейся сетке: "
+              "нужен --fine-grid (L3.13b/c/d).")
+    elif _has(by, "L3.13d", "МАСШТАБ I_norm ИЗМЕНИЛСЯ"):
+        print("    — что сдвиг границ окна вызван только квантованием "
+              "измерения: L3.13d показывает изменение масштаба I_norm.")
+    print("\n  ОТЛОЖЕНО (многодневные/данные): E-03 векторная модель, "
+          "E-04 стек Френеля, E-07 2D-растеризация, E-08 цепочка Оцу, "
+          "E-15 реальные цели NSGA, E-16 коридоры MRC, E-17…E-20 данные.")
     return 0 if n_fail == 0 else 1
 
 
