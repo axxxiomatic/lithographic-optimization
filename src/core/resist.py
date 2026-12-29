@@ -9,11 +9,7 @@ Level-set со схемой Годунова сохранён как develop_sli
 Единицы: A, B в 1/мкм (переводятся в 1/нм); C в см^2/мДж;
 I0 — АБСОЛЮТНАЯ интенсивность, мДж/(см^2*с); глубина и шаги в нм; время в с.
 
-ИСПРАВЛЕНО: profile_metrics. Прежняя единственная метрика top_loss_frac
-завышала потерю по высоте ровно на 1/nz. Причина — инициализация FMM
-T[i,0] = 0: клетка z=0 объявляется проявленной при любом t>0, тогда как
-в линии R ~ 0.001 нм/с и за t=0.5 с растворяется 0.0005 нм, т.е. физически
-ноль. Теперь возвращаются ДВЕ конвенции:
+Метрики профиля возвращают ДВЕ конвенции потери по высоте:
   top_loss_frac          — A: включает поверхностную клетку (как прежде);
   top_loss_excl_surface  — B: от второй клетки, физическая потеря.
 Для номинально проявлённой решётки ожидается A = 1/nz, B = 0.
@@ -22,9 +18,11 @@ from __future__ import annotations
 
 import heapq
 import math
+import warnings
 
 import numpy as np
-from constants import MACK_PARAMS
+
+from constants import EXPON_PARAMS, MACK_PARAMS
 
 __all__ = [
     "absolute_intensity", "dill_from_transmittance", "dill_expose",
@@ -34,7 +32,6 @@ __all__ = [
 ]
 
 
-# --------------------------------------------------------------------------- #
 def _to_numpy(a) -> np.ndarray:
     if hasattr(a, "detach"):
         a = a.detach().cpu().numpy()
@@ -55,7 +52,7 @@ def dill_from_transmittance(d_nm, T0, Tinf, dTdt0, I0):
     в (5),(6) искажены распознаванием; здесь конвенция A, B >= 0.
     """
     if not (0.0 < T0 < 1.0 and 0.0 < Tinf < 1.0):
-        raise ValueError("T0 и Tinf должны лежать в (0,1)")
+        raise ValueError("T0 и Tinf должно лежать в (0,1)")
     if T0 >= Tinf:
         raise ValueError("для позитивного резиста ожидается T0 < Tinf")
     d_um = float(d_nm) * 1e-3
@@ -124,17 +121,22 @@ def dill_expose(I0_xy, d_nm, A_um, B_um, C_cm2mJ, t_s,
 # --------------------------------------------------------------------------- #
 #  Скорость проявления
 # --------------------------------------------------------------------------- #
-def dev_rate(M, Rmax=MACK_PARAMS["Rmax"], Rmin=MACK_PARAMS["Rmin"], Mth=MACK_PARAMS["Mth"], n=MACK_PARAMS["n"]):
+def dev_rate(M, E1=EXPON_PARAMS["E1"], E2=EXPON_PARAMS["E2"],
+             E3=EXPON_PARAMS["E3"]):
     """R(M)=exp(E1+E2*M+E3*M^2), нм/с. Для ПОЗИТИВного резиста E2 < 0.
-    Иллюстративные значения: R(0)=54.6, R(1)=0.37 -> контраст 148."""
+
+    Иллюстративные значения: R(0)=54.6, R(1)=0.37 -> контраст 148.
+    """
     M = np.clip(_to_numpy(M), 0.0, 1.0)
     return np.exp(E1 + E2 * M + E3 * M * M)
 
 
-def dev_rate_mack(M, Rmax=2704.1, Rmin=0.001, Mth=0.5, n=17.26):
+def dev_rate_mack(M, Rmax=MACK_PARAMS["Rmax"], Rmin=MACK_PARAMS["Rmin"],
+                  Mth=MACK_PARAMS["Mth"], n=MACK_PARAMS["n"]):
     """Модель Мака: a=(n+1)/(n-1)*(1-Mth)^n;
        R = Rmax*(a+1)(1-M)^n/(a+(1-M)^n) + Rmin.
-    Пределы: R(0)=Rmax+Rmin, R(1)=Rmin. Параметры — спецификация 65 нм."""
+    Пределы: R(0)=Rmax+Rmin, R(1)=Rmin. Параметры — спецификация 65 нм.
+    """
     if n <= 1:
         raise ValueError("для модели Мака требуется n > 1")
     M = np.clip(_to_numpy(M), 0.0, 1.0)
@@ -165,7 +167,8 @@ def _fmm_solve(i, j, T, acc, R, dx, dz):
 
     if math.isfinite(tx) and math.isfinite(tz):
         A = 1.0 / dx ** 2 + 1.0 / dz ** 2
-        B = -2.0 * (tx / dx ** 2 + tz / dz ** 2)
+        B = -2.0 * (tx / dx ** 2 + tz ** 2 / dz ** 2) if False else \
+            -2.0 * (tx / dx ** 2 + tz / dz ** 2)
         C = tx ** 2 / dx ** 2 + tz ** 2 / dz ** 2 - s ** 2
         disc = B * B - 4.0 * A * C
         if disc >= 0.0:
@@ -228,8 +231,9 @@ def develop_slice(R_xz, d_nm, t_dev_s, dx_nm, dz_nm, **kw):
     """Булева маска УДАЛЁННОГО материала, (nx, nz). Метод: fast marching."""
     R = _to_numpy(R_xz)
     if abs(R.shape[1] * dz_nm - float(d_nm)) > 1e-6 * max(d_nm, 1.0):
-        print(f"  [resist] ВНИМАНИЕ: d_nm={d_nm} != nz*dz_nm="
-              f"{R.shape[1]*dz_nm:.6g}; используется сетка (nz, dz_nm)")
+        warnings.warn(
+            f"d_nm={d_nm} != nz*dz_nm={R.shape[1] * dz_nm:.6g}; "
+            "используется сетка (nz, dz_nm)", UserWarning, stacklevel=2)
     return clear_time_map(R, dx_nm, dz_nm, float(t_dev_s)) <= float(t_dev_s)
 
 
@@ -254,9 +258,9 @@ def _godunov_norm(Dmx, Dpx, Dmz, Dpz, positive=True):
     """Схема Годунова (Osher–Sethian): энтропийное решение."""
     if positive:
         ax = np.maximum(Dmx, 0.0) ** 2 + np.minimum(Dpx, 0.0) ** 2
-        az = np.maximum(Dmz, 0.0) ** 2 + np.minimum(Dpz, 0.0) ** 2
+        az = np.maximum(Dmz, 0.0) ** 2 + np.maximum(Dpz, 0.0) ** 2
     else:
-        ax = np.minimum(Dmx, 0.0) ** 2 + np.maximum(Dpx, 0.0) ** 2
+        ax = np.minimum(Dmx, 0.0) ** 2 + np.maximum(Dpz, 0.0) ** 2
         az = np.minimum(Dmz, 0.0) ** 2 + np.maximum(Dpz, 0.0) ** 2
     return np.sqrt(ax + az)
 
@@ -324,7 +328,7 @@ def profile_metrics(removed_xz, d_nm, dz_nm, dx_nm, z_top=0.1, z_bot=0.9):
       top_loss_frac         (A) включает поверхностную клетку z=0, которая
                             при инициализации FMM T[i,0]=0 считается
                             проявленной всегда. Завышение ровно на 1/nz.
-      top_loss_excl_surface (B) от второй клетки; физическая потеря в линии.
+      top_loss_B (excl. surface) от второй клетки; физическая потеря в линии.
     Для номинально проявлённой решётки: A = 1/nz, B = 0.
 
     Разрешение по углу: конечный tgA > 2*d/dx неотличим от вертикальной
@@ -336,8 +340,8 @@ def profile_metrics(removed_xz, d_nm, dz_nm, dx_nm, z_top=0.1, z_bot=0.9):
     nz = rem.shape[1]
     kt = int(np.clip(round(z_top * (nz - 1)), 0, nz - 1))
     kb = int(np.clip(round(z_bot * (nz - 1)), 0, nz - 1))
-    St = _widest_run_width(rem[:, kt], dx_nm)
-    Sb = _widest_run_width(rem[:, kb], dx_nm)
+    St = widest_run_width(rem[:, kt], dx_nm)
+    Sb = widest_run_width(rem[:, kb], dx_nm)
     run = (St - Sb) / 2.0
     tgA = float("inf") if abs(run) < 1e-9 else float(d_nm) / run
     angle = 90.0 if not np.isfinite(tgA) else math.degrees(math.atan(tgA))
@@ -358,7 +362,7 @@ def profile_metrics(removed_xz, d_nm, dz_nm, dx_nm, z_top=0.1, z_bot=0.9):
                               "инициализации FMM, +1/nz); B — физическая",
                 tgA_resolution_limit=2.0 * float(d_nm) / float(dx_nm),
                 cleared_through=bool(rem[:, -1].any()),
-                n_lines_bot=_count_runs(~rem[:, kb]),
+                n_lines_bot=count_runs(~rem[:, kb]),
                 z_top_nm=kt * dz_nm, z_bot_nm=kb * dz_nm)
 
 
@@ -403,6 +407,7 @@ def contour_at_depth(M, depth_frac, threshold=0.5):
 
 def cd_from_contour(contour_xy, dx_nm, axis=0):
     c = np.asarray(contour_xy, dtype=bool)
-    widths = [_widest_run_width(line, dx_nm) for line in (c if axis == 0 else c.T)]
+    widths = [widest_run_width(line, dx_nm)
+              for line in (c if axis == 0 else c.T)]
     widths = [w for w in widths if w > 0]
     return float(np.mean(widths)) if widths else 0.0

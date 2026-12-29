@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+import torch
+
 import core.analytic as an
 from core.optics import (ProjectionOptics, aerial_abbe, aerial_coherent,
                          aerial_incoherent, aerial_socs, contrast,
@@ -12,9 +15,12 @@ from core.resist import clear_time_map, dill_expose
 from experiment.checks import mk
 from experiment.profile import imax_at_level, profile_at_level
 
+_mk = mk
+
 REF_DR = 0.05
 REF_PITCH_PX, REF_LINE_PX = 15, 6
 LEVELS = ((0.05, 512), (0.025, 1024), (0.0125, 2048))
+
 
 def run_L1(N=64, d_rho=0.1, NA=0.75, lam=193.0, quick=False) -> list:
     out = []
@@ -40,7 +46,7 @@ def run_L1(N=64, d_rho=0.1, NA=0.75, lam=193.0, quick=False) -> list:
     e = float((aerial_socs(mask, kf, pf) - aerial_socs(mask, ks, ps)).abs().max())
     out.append(_mk("L1.3", "Грам-матрица ≡ SVD (интенсивность)",
                    "identity", e, 0.0, 1e-9,
-                   "BᴴB=conj(TCC); фаза ядер произвольна, intensity инвариантна"))
+                   "BᴴB=conj(TCC); фаза ядер произвольна, интенсивность инвариантна"))
 
     ana = open_frame_abbe_analytic(P.J, N, d_rho)
     fft = float(P.aerial(torch.ones(N, N, dtype=torch.complex128), "abbe").max())
@@ -48,7 +54,6 @@ def run_L1(N=64, d_rho=0.1, NA=0.75, lam=193.0, quick=False) -> list:
                    "identity", abs(ana - fft), 0.0, 1e-9,
                    "для открытой маски проходит только DC"))
 
-    from resist import dill_expose, clear_time_map
     M = dill_expose(np.full((3, 3), 10.0), 200.0, 0.0, 1.0, 0.0, 1.0, nz=32, nt=8)
     out.append(_mk("L1.5", "Дилл при A=C=0: M ≡ 1",
                    "identity", float(np.abs(M - 1.0).max()), 0.0, 1e-12,
@@ -100,14 +105,14 @@ def run_L1(N=64, d_rho=0.1, NA=0.75, lam=193.0, quick=False) -> list:
                    f"проверено {len(rats)} комбинаций; расхождение (2.12) и "
                    "(2.11) есть постоянный множитель"))
 
-    from doe import KONSTANTINOV_X, Y1
-    from stats_tests import curvature_f_test
+    from methods.doe import KONSTANTINOV_X, Y1
+    from methods.stats_tests import curvature_f_test
     r = curvature_f_test(KONSTANTINOV_X, Y1, [7.0])
     out.append(_mk("L1.10", "SS_total = SS_main + SS_2fi (ортогональный план)",
                    "identity", abs(r["ss_total"] - r["ss_main"] - r["ss_2fi"]),
                    0.0, 1e-6, "Константинов табл.2–3; I=x2x3x4"))
 
-    from compact import vt5_features_scaled, fit_vt5
+    from methods.compact import vt5_features_scaled, fit_vt5
     rng = np.random.default_rng(0)
     Qs, _ = vt5_features_scaled(*[rng.uniform(0.2, 0.8, 300) for _ in range(4)])
     a = rng.normal(0, 0.05, Qs.shape[1])
@@ -145,8 +150,8 @@ def run_L1(N=64, d_rho=0.1, NA=0.75, lam=193.0, quick=False) -> list:
                        None, "наш расчёт", "требует двух прогонов Аббе; "
                        "запустите без --quick"))
     else:
-        o1, I1, pr1, g1 = _profile(0.05, 512)
-        o2, I2, pr2, g2 = _profile(0.025, 1024)
+        o1, I1, pr1, g1 = profile_at_level(0.05, 512)
+        o2, I2, pr2, g2 = profile_at_level(0.025, 1024)
         m1, m2 = float(pr1.max()), float(pr2.max())
         rel = abs(m2 - m1) / max(m1, 1e-12)
         out.append(_mk("L1.15", "Изображение инвариантно при измельчении dx",
@@ -156,22 +161,23 @@ def run_L1(N=64, d_rho=0.1, NA=0.75, lam=193.0, quick=False) -> list:
                        f"{o1.pupil_radius_px:.2f} -> {o2.pupil_radius_px:.2f}; "
                        f"точек источника {o1.n_source_points} -> "
                        f"{o2.n_source_points}; период "
-                       f"{g1['pitch_px']*g1['dx']:.1f} -> "
-                       f"{g2['pitch_px']*g2['dx']:.1f} нм"))
+                       f"{g1['pitch_px'] * g1['dx']:.1f} -> "
+                       f"{g2['pitch_px'] * g2['dx']:.1f} нм"))
     return out
 
+
 def extra_l1(fine: bool = False):
-    """L1.15b — трёхуровневая сходимость I_max. Ошибка → INFO, не падение."""
+    """Трёхуровневая сходимость I_max. Ошибка → INFO, не падение уровня."""
     levels = LEVELS if fine else LEVELS[:2]
     if len(levels) < 3:
         return [_mk("L1.15b", "I_max: сходимость по трём уровням", "info",
                     "пропущено", None, None,
-                    "третий уровень включается флагом --fine-grid; "
-                    "по двум уровням сходимость не отличима от смещения")]
+                    note="третий уровень включается флагом --fine-grid; "
+                         "по двум уровням сходимость не отличима от смещения")]
     try:
         vals, scales = [], []
         for dr, Nl in levels:
-            v, sc = _imax(dr, Nl)
+            v, sc = imax_at_level(dr, Nl)
             vals.append(v)
             scales.append(sc)
         inc = [abs(vals[i + 1] - vals[i]) for i in range(len(vals) - 1)]
@@ -188,32 +194,32 @@ def extra_l1(fine: bool = False):
             [round(v, 4) for v in inc],
             [round(v, 4) for v in rel], order, scales)
                 + ("порядок подтверждает сходимость по dx" if converged else
-                   "ПОРЯДОК БЛИЗОК К НУЛЮ: приросты не убывают - это "
+                   "порядок близок к нулю: приросты не убывают — это "
                    "систематический дрейф, а не сходимость. Утверждение об "
                    "инвариантности изображения при 5%-допуске не является "
                    "свидетельством сходимости"))
         return [
             _mk("L1.15b", "I_max: последний относительный прирост <= 1 %",
-                "convergence", rel[-1], 0.0, 0.01, note),
+                "convergence", rel[-1], 0.0, 0.01, note=note),
             _mk("L1.15c", "I_max: наблюдаемый порядок сходимости >= 0.7",
                 "convergence", int(order >= 0.7), 1, 0,
-                "порядок p = log2(Delta_1/Delta_2); два уровня порядок не дают"),
-            _mk("L1.15d", "I_max: порядок/приросты (для отчёта)", "observation",
+                note="порядок p = log2(Delta_1/Delta_2); два уровня порядок не дают"),
+            _mk("L1.15d", "I_max: порядок/приросты (для отчёта)",
+                "observation",
                 dict(order=float(order), rel_last=float(rel[-1]),
                      vals=[float(v) for v in vals]), None, None,
-                "числовые значения L1.15b/c для программного чтения"),
+                note="числовые значения L1.15b/c для программного чтения"),
         ]
     except Exception as e:
         return [_mk("L1.15b", "I_max: сходимость по трём уровням", "info",
                     "не выполнено", None, None,
-                    f"{type(e).__name__}: {e}. Проверьте сигнатуру "
-                    "ProjectionOptics/grating_mask в вашей версии optics.py")]
+                    note=f"{type(e).__name__}: {e}. Проверьте сигнатуру "
+                         "ProjectionOptics/grating_mask в вашей версии optics.py")]
+
 
 def dirichlet_checks():
-    """L1.16: дискретная гармоника решётки тождественно равна формуле Дирихле."""
-    import math
-    import numpy as np
-    from presets import REF_PITCH_PX, REF_LINE_PX, REF_D_RHO, NA_REF, LAM_REF
+    """Гармоника решётки тождественно равна формуле Дирихле."""
+    from process.presets import REF_PITCH_PX, REF_LINE_PX, REF_D_RHO, NA_REF, LAM_REF
     t = 0.06
     st = math.sqrt(t)
     num, ex, cont = [], [], []
@@ -237,10 +243,9 @@ def dirichlet_checks():
     return [
         _mk("L1.16", "Гармоника маски = формула Дирихле (точное тождество)",
             "identity", err_id, 0.0, 1e-12,
-            "|a1| = 2(1+sqrt(t))/P * sin(pi L/P)/sin(pi/P); "
             "численно {0}".format([round(v, 6) for v in num])),
         _mk("L1.16b", "Порядок сходимости a1 к непрерывному пределу >= 1.7",
             "convergence", int(order >= 1.7), 1, 0,
-            "(pi/P)/sin(pi/P) = 1 + (pi/P)^2/6 -> 2-й порядок; "
-            "наблюдается p={0:.2f}".format(order)),
+            note="(pi/P)/sin(pi/P) = 1 + (pi/P)^2/6 -> 2-й порядок; "
+                 "наблюдается p={0:.2f}".format(order)),
     ]

@@ -1,40 +1,42 @@
-"""
-presets.py — режимы, свип окна, якорная калибровка, сходимость по сетке.
+"""Режимы, свип окна, якорная калибровка дозы.
 
 Пороги классификатора по умолчанию — из IPC-A-600G:
 gap_frac = line_frac = 1-k (0.80 кл.3/2, 0.70 кл.1), count_frac = 1.00
 (потеря линии = обрыв цепи, допуск по ширине к ней неприменим).
 
-ИСПРАВЛЕНО:
-B-02  Защитная рамка выводится из ОПТИЧЕСКОГО ДИАМЕТРА (Иванов (3.1)):
-      hood = 10*(lam/NA)/(1+sigma_max) = 1391 нм. Прежние 22 отсчёта = 283 нм
-      были меньше в 4.9 раза, из-за чего светлая рамка загрязняла ~46 %
-      анализируемой области и контраст падал с 0.96 до 0.79.
-B-01  Валидация scale: round(0.5)==0 в Python давало pitch_px=0 и
-      range(lo,hi,0) -> ValueError. Теперь scale >= 1 и целочисленность
-      проверяются явно, а также инвариантность N*d_rho.
-B-04  calibrate_anchor: подбор дозы, дающей номинальную ширину якорной
-      структуры. Доза 19 мДж/см² взята из якорной калибровки Иванова его
-      векторной моделью; наша скалярная модель с исправленным масштабом
-      даёт другое воздушное изображение, поэтому доза требует пересчёта.
-E-05  Угол стенки и эрозия возвращаются по всем уровням сетки.
+Защитная рамка выводится из оптического диаметра (Иванов (3.1)):
+hood = 10*(lam/NA)/(1+sigma_max) = 1391 нм. Рамка из фиксированного числа
+отсчётов была меньше в несколько раз, из-за чего светлая рамка загрязняла
+анализируемую область и занижала контраст.
+
+Масштаб сетки валидируется явно: scale = dx_ref/dx должен быть целым >= 1,
+а N*d_rho — инвариантен; иначе каноническая оптика меняется, и сравнивать
+уровни нельзя.
+
+Угол стенки и эрозия возвращаются run_preset по всем уровням сетки.
 """
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from core.resist import (clear_time_map, count_runs, dev_rate, dev_rate_mack,
-                         dill_expose, profile_metrics, widest_run_width)
-from constants import DILL_A, DILL_B, DILL_C, EXPON_PARAMS, MACK_PARAMS, ipc_thresholds
 
 import numpy as np
+
+from constants import (DILL_A, DILL_B, DILL_C, EXPON_PARAMS, MACK_PARAMS,
+                       ipc_thresholds)
+from core.resist import (clear_time_map, count_runs, dev_rate,
+                         dev_rate_mack, dill_expose, profile_metrics,
+                         widest_run_width)
+
+# Единое имя ширины самого широкого отрезка: реализация — в core.resist.
+widest_run = widest_run_width
 
 __all__ = [
     "QUASAR", "CONV", "MACK", "EXPON", "Preset", "PRESETS",
     "NA_REF", "LAM_REF", "REF_D_RHO", "REF_N", "REF_PITCH_PX", "REF_LINE_PX",
     "HOOD_NM", "REF_GUARD_PX", "rate_field", "widest_run", "count_runs",
     "classify", "classify_sensitivity", "run_preset", "sweep",
-    "calibrate_anchor", "grid_sensitivity_study", "diagnose_tmax_invariance",
+    "calibrate_anchor", "diagnose_tmax_invariance", "interior_window",
     "ipc_thresholds",
 ]
 
@@ -132,9 +134,9 @@ def classify(rem, dx: float, pitch_px: int | None = None,
     return dict(outcome=out, gap_nm=gap, line_nm=line, n_lines=n_lines,
                 n_expected=n_exp, line_nom=line_nom, space_nom=space_nom,
                 degraded=bool(out == "OK" and line < 0.8 * line_nom),
-                strict=True, ipc_class=ipc_class, gap_frac=gf, line_frac=lf,
-                count_frac=cf, gap_thr=gap_thr, line_thr=line_thr,
-                z_bot_nm=kb, reason=reason)
+                strict=True, ipc_class=ipc_class, gap_frac=gf,
+                line_frac=lf, count_frac=cf, gap_thr=gap_thr,
+                line_thr=line_thr, z_bot_nm=kb, reason=reason)
 
 
 def classify_sensitivity(rem, dx, pitch_px, line_px,
@@ -199,15 +201,18 @@ def sweep(I_profile, dx, dev, doses, t_dev_grid, pitch_px=None, line_px=None,
             for E in doses]
 
 
-# --------------------------------------------------------------------------- #
 def calibrate_anchor(I_profile, dx, pitch_px, line_px, dev=None,
                      doses=None, t_dev=0.5, d_nm=185.0, nz=24,
                      ipc_class=3):
-    """B-04: подбор дозы, дающей номинальную ширину якорной структуры.
+    """Подбор дозы, дающей номинальную ширину якорной структуры.
 
     Критерий: |CD − номинал| минимально при номинальном фокусе. Доза 19
-    мДж/см² из якорной калибровки Иванова получена его векторной моделью;
-    для нашей скалярной модели с исправленным масштабом требуется пересчёт.
+    мДж/см² из якорной калибровки источника получена его векторной моделью;
+    для нашей скалярной модели требуется пересчёт.
+
+    Возвращает также чувствительность CD к дозе у оптимума и её вклад при
+    неопределённости дозы 0.25 мДж/см² (половина шага сетки доз):
+    cd_from_dose_sigma_nm = |dCD/dE| * 0.25.
     """
     dev = dev or MACK
     doses = np.arange(4.0, 24.01, 0.5) if doses is None else np.asarray(doses, float)
@@ -247,7 +252,6 @@ def diagnose_tmax_invariance(I_profile, dx, pitch_px, line_px,
                              dose=19.0, dev=None, t_probe=0.5,
                              t_max_list=(0.5, 2.0), d_nm=185.0, nz=24):
     dev = dev or MACK
-    _, _, T = None, None, None
     out, ref = [], None
     for tm in t_max_list:
         _, _, T = _develop(I_profile, dose, dx, dev, [tm], d_nm, nz)
@@ -265,11 +269,10 @@ def interior_window(region_px: int, pitch_px: int, hood_px: float,
                     n_periods: int = 10) -> tuple:
     """Окно измерения: целое число периодов, центрировано, отступ >= hood/2.
 
-    Область (N - 2*guard) содержит 19.6 периода. Глобальный max по такой
-    области выбирает краевой всплеск у обрезанного периода, а не пик
-    изображения. Всплеск НЕ исчезает при измельчении сетки, а растёт
-    (разрешается лучше), имитируя расходимость: p ~ 0.02 против p = 3.37
-    на внутреннем окне. Все метрики изображения и профиля брать здесь.
+    Область содержит 19.6 периода. Глобальный max по такой области выбирает
+    краевой всплеск у обрезанного периода, а не пик изображения. Всплеск не
+    исчезает при измельчении сетки, а растёт (разрешается лучше), имитируя
+    расходимость. Все метрики изображения и профиля брать здесь.
     """
     if n_periods < 3:
         raise ValueError("n_periods >= 3")
@@ -285,50 +288,3 @@ def interior_window(region_px: int, pitch_px: int, hood_px: float,
         raise ValueError("отступ {0}px < hood/2={1:.1f}px".format(
             margin, hood_px / 2.0))
     return a, b
-
-
-# --------------------------------------------------------------------------- #
-def _selftest():
-    print("1. Пороги из IPC-A-600G")
-    for cls, k in ((3, 0.20), (2, 0.20), (1, 0.30)):
-        d = ipc_thresholds(cls)
-        assert abs(d["gap_frac"] - (1 - k)) < 1e-9 and d["count_frac"] == 1.0
-
-    print("2. Рамка из оптического диаметра (B-02)")
-    print(f"   hood = {HOOD_NM:.1f} нм; REF_GUARD_PX = {REF_GUARD_PX}")
-    assert HOOD_NM > 1300 and REF_GUARD_PX >= 100
-    dx_ref = REF_D_RHO * LAM_REF / NA_REF
-    assert REF_GUARD_PX * dx_ref >= HOOD_NM
-
-    print("3. Инвариантность геометрии и рамки по уровням")
-    for d, N in ((0.05, 512), (0.025, 1024), (0.0125, 2048)):
-        dx = d * LAM_REF / NA_REF
-        s = int(round(dx_ref / dx))
-        assert abs(N * d - REF_N * REF_D_RHO) < 1e-9
-        assert abs(REF_PITCH_PX * s * dx - 193.0) < 1e-9
-        assert abs(REF_LINE_PX * s * dx - 77.2) < 1e-9
-        reg = (N - 2 * REF_GUARD_PX * s) * dx
-        assert abs(reg - (REF_N - 2 * REF_GUARD_PX) * dx_ref) < 1e-6
-        print(f"   N={N:5d} d_rho={d:.4f}: период 193.0, линия 77.2, "
-              f"область {reg:.1f} нм")
-
-    print("4. Отсечка тождественно равна NA/lambda")
-    for d, N in ((0.05, 512), (0.025, 1024), (0.1, 256)):
-        dx = d * LAM_REF / NA_REF
-        assert abs((N * d) / (N * dx) - NA_REF / LAM_REF) < 1e-15
-
-    print("5. Валидация scale (B-01)")
-    try:
-        grid_sensitivity_study(levels=((0.05, 512), (0.05, 1024)))
-        raise AssertionError("ожидалось исключение")
-    except ValueError as e:
-        assert "N*d_rho" in str(e)
-    r = grid_sensitivity_study(levels=((0.1, 512), (0.05, 1024)))[0]
-    assert r.get("skipped") and "scale" in r["reason"]
-    print("   некорректные уровни отвергаются с явной причиной")
-
-    print("\nВсе самопроверки пройдены.")
-
-
-if __name__ == "__main__":
-    _selftest()

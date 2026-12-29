@@ -15,29 +15,29 @@ import math
 
 import numpy as np
 
-from src.core.analytic import two_beam_contrast
-from src.core.optics import (ProjectionOptics, aerial_incoherent, contrast,
-                             eigen_groups, error_curve, grating_mask,
-                             kernsym_test, select_Q_symmetric,
-                             two_beam_fraction)
-from src.core.resist import (cd_subcell, clear_time_map, dill_expose,
-                             profile_metrics)
-from src.experiment.checks import Check
-from src.experiment.profile import (calibrate_anchor_subcell,
-                                    grid_sensitivity_windowed, img_stats,
-                                    profile_at_level)
-from src.methods.compact import make_vt5_data, paired_delta, rrms_pred_repeated
-from src.methods.stats_tests import block_bootstrap, fit_correlation_length
-from src.process import source_model as S
-from src.process.presets import (MACK, PRESETS, REF_D_RHO, REF_N,
-                                 calibrate_anchor, classify,
-                                 classify_sensitivity,
-                                 diagnose_tmax_invariance, rate_field, sweep)
-from src.process.stand import (EF_RANGE, PIX_PRINT, PIX_SCAN, SIGMA_EXP,
-                               TwinConfig, compensate_quantized, delta_exp,
-                               delta_final, effective_n, ell_admissible,
-                               ell_bound, measure_panel, min_width_robust,
-                               raster_stats, toner_bias)
+from core.analytic import two_beam_contrast
+from core.optics import (ProjectionOptics, aerial_incoherent, contrast,
+                         eigen_groups, error_curve, grating_mask,
+                         kernsym_test, select_Q_symmetric,
+                         two_beam_fraction)
+from core.resist import (cd_subcell, clear_time_map, dill_expose,
+                         profile_metrics)
+from experiment.checks import mk
+from experiment.profile import (calibrate_anchor_subcell,
+                                grid_sensitivity_windowed, img_stats as image_stats,
+                                profile_at_level)
+from methods.compact import make_vt5_data, paired_delta, rrms_pred_repeated
+from methods.stats_tests import block_bootstrap, fit_correlation_length
+import process.source_model as S
+from process.presets import (MACK, PRESETS, REF_D_RHO, REF_N,
+                             calibrate_anchor, classify,
+                             classify_sensitivity,
+                             diagnose_tmax_invariance, rate_field, sweep)
+from process.stand import (EF_RANGE, PIX_PRINT, PIX_SCAN, SIGMA_EXP,
+                           TwinConfig, compensate_quantized, delta_exp,
+                           delta_final, effective_n, ell_admissible,
+                           ell_bound, measure_panel, min_width_robust,
+                           raster_stats, toner_bias)
 
 __all__ = ["run_L3"]
 
@@ -51,8 +51,7 @@ DOSE_SIGMA = 0.25                  # мДж/см2, шаг якорной кал�
 
 def _mk(lid, name, kind, value, reference=None, tol=None,
         provenance="", note=""):
-    return Check(lid, name, kind, value, reference, tol, None,
-                 provenance, note)
+    return mk(lid, name, kind, value, reference, tol, provenance, note)
 
 
 def _order(vals):
@@ -93,38 +92,30 @@ def _holm(pairs, alpha=0.05):
 def _pairwise_sharpness(rows, reps_key, alpha=0.05):
     """Все пары K: парные повторы, t-подобная статистика, Холм.
 
-    rows — список кортежей (K, результат rrms_pred_repeated). Если в
-    compact есть pairwise_sharpness, используется она; иначе локальный
-    расчёт через paired_delta. Возвращается нормализованный словарь:
-    pairs, best_K, second_K, holm_significant (лучший против второго),
-    p_holm_best_second, n_pairs, alpha.
+    rows — список кортежей (K, результат rrms_pred_repeated). Основной путь —
+    compact.pairwise_sharpness({K: повторы}) с разбором ключей вида
+    «K1_vs_K2»; запасной — локальный расчёт через paired_delta.
+    Возвращается: pairs, best_K, second_K, holm_significant, p_holm_best_second.
     """
     pairs = None
     try:
-        from src.methods.compact import pairwise_sharpness
+        from methods.compact import pairwise_sharpness
+        res = pairwise_sharpness({float(K): r[reps_key] for K, r in rows})
     except Exception:
-        pairwise_sharpness = None
-    if pairwise_sharpness is not None:
-        for call in (lambda: pairwise_sharpness(
-                         {float(K): r[reps_key] for K, r in rows}),
-                     lambda: pairwise_sharpness(rows, key=reps_key)):
+        res = None
+    if isinstance(res, dict) and res:
+        pairs = []
+        for key, pr in res.items():
             try:
-                res = call()
-            except TypeError:
+                a, b = str(key).split("_vs_")
+                k1, k2 = float(a), float(b)
+            except (ValueError, TypeError):
                 continue
-            raw = res.get("pairs") if isinstance(res, dict) else res
-            if raw:
-                pairs = []
-                for pr in raw:
-                    g = (lambda *ns: next((pr[n] for n in ns if n in pr), None))
-                    pairs.append(dict(
-                        K1=float(g("K1", "k1", "K_a", "a")),
-                        K2=float(g("K2", "k2", "K_b", "b")),
-                        delta=float(g("delta", "mean_diff")),
-                        se=float(g("se")),
-                        t_like=float(g("t_like", "t")),
-                        p=float(g("p", "p_value"))))
-                break
+            pairs.append(dict(K1=k1, K2=k2, delta=float(pr["delta"]),
+                              se=float(pr["se"]), t_like=float(pr["t_like"]),
+                              p=float(pr["p"])))
+        if not pairs:
+            pairs = None
     if pairs is None:
         pairs = []
         for i in range(len(rows)):
@@ -157,7 +148,7 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
             f"N*d_rho, подмена конфигурации недопустима")
 
     out = []
-    opt, Ia, prof, gg = profile(d_rho, N)
+    opt, Ia, prof, gg = profile_at_level(d_rho, N)
     pitch, line, guard = gg["pitch_px"], gg["line_px"], gg["guard"]
     wa, wb = gg["win"]
     sl = slice(guard + wa, guard + wb)
@@ -185,8 +176,8 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
     dose = cal["dose"]
     sigma_cd = cal.get("cd_from_dose_sigma_nm")
     if sigma_cd is None:
-        sens = (cal.get("dose_sensitivity_nm_per_mj_cm2")
-                or cal.get("dose_sensitivity_nm_per_mJ"))
+        sens = (cal.get("dose_sensitivity_nm_per_mJcm2")
+                or cal.get("dose_sensitivity_nm_per_mj_cm2"))
         sigma_cd = float(sens) * DOSE_SIGMA if sens else 0.0
     tol_anchor = max(opt.dx_nm / 2.0, float(sigma_cd))
     out.append(_mk("L3.0b", "Якорная калибровка дозы", "observation",
@@ -212,7 +203,7 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
     cache, anchors = [], []
     for dr, Nl in lv:
         try:
-            o_l, _I_l, pr_l, g_l = profile(dr, Nl)
+            o_l, _I_l, pr_l, g_l = profile_at_level(dr, Nl)
         except ValueError:
             continue
         cache.append((o_l, pr_l, g_l))
@@ -493,7 +484,7 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
                    "стабилизация", None, "наш расчёт",
                    "совпадение означает, что ограничивает латеральный dx"))
     if len(gs) >= 2:
-        of, _If, prf, gf2 = profile(0.025, 1024)
+        of, _If, prf, gf2 = profile_at_level(0.025, 1024)
         w_fine = _nz_scan(prf, of.dx_nm, gf2["pitch_px"], gf2["line_px"])
         idf = (max(w_fine) - min(w_fine)) < 1e-9
         out.append(_mk("L3.5ii", "Ширина при nz=12/24/48 (сошедшаяся сетка)",
@@ -644,8 +635,7 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
                      n_pairs=p["n_pairs"],
                      delta=(round(bs["delta"], 4) if bs else None),
                      se=(round(bs["se"], 4) if bs else None),
-                     t_like=(round(bs["t_like"], 2) if bs else None)
-                     ),
+                     t_like=(round(bs["t_like"], 2) if bs else None)),
                 "|t| > 2 для острого минимума; значимость — по Холму", None,
                 "парный тест по одинаковым разбиениям",
                 ("минимум ОСТРЫЙ по Холму" if p["holm_significant"]
@@ -715,7 +705,7 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
                    f"dx={opt.dx_nm:.2f} нм, дозы вокруг откалиброванной "
                    f"{dose}; столбцы t={tg}"))
     if len(gs) >= 2:
-        of, _If, prf, gf2 = profile(0.025, 1024)
+        of, _If, prf, gf2 = profile_at_level(0.025, 1024)
         rows_f = sweep(prf, of.dx_nm, MACK, doses, tg,
                        gf2["pitch_px"], gf2["line_px"])
         map_f = {r[0]["preset"]: [x["outcome"] for x in r] for r in rows_f}

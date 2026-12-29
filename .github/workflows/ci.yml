@@ -6,6 +6,8 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.11", "3.12"]
+    env:
+      PYTHONPATH: "src:."
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -14,7 +16,7 @@ jobs:
       - name: Install
         run: pip install -r requirements.txt
       - name: Compile
-        run: python -m py_compile run_v2.py src/constants.py src/core/*.py src/process/*.py src/methods/*.py src/experiment/*.py tests/*.py tools/*.py
+        run: python -m compileall -q run_v2.py src tests tools
       - name: Pytest
         run: python -m pytest -q
       - name: Smoke L2

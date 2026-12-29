@@ -12,20 +12,19 @@ from __future__ import annotations
 
 import math
 
-from src.core.analytic import triangle_eroded
-from src.experiment.checks import Check
-from src.methods.doe import CENTER, KONSTANTINOV_X, Y1, Y2, Y3
-from src.methods.stats_tests import curvature_f_test, published_inside_ci
-from src.process import source_model as S
-from src.process.stand import n_rows
+from core.analytic import triangle_eroded
+from experiment.checks import mk
+from methods.doe import CENTER, KONSTANTINOV_X, Y1, Y2, Y3
+from methods.stats_tests import curvature_f_test, published_inside_ci
+from process import source_model as S
+from process.stand import n_rows
 
 __all__ = ["run_L2"]
 
 
 def _mk(lid, name, kind, value, reference=None, tol=None,
         provenance="", note=""):
-    return Check(lid, name, kind, value, reference, tol, None,
-                 provenance, note)
+    return mk(lid, name, kind, value, reference, tol, provenance, note)
 
 
 # Округление опубликованных коэффициентов до 0.1: значение внутри
