@@ -2,3 +2,6 @@ __pycache__/
 .pyc
 .venv/
 .idea/
+results/
+*.bak2
+.pytest_cache/
