@@ -4,7 +4,9 @@
   * конфигурация сетки не подменяется молча: несовпадение N*d_rho с опорным
     значением — явная ошибка конфигурации;
   * первичная метрика ширины — субклеточный CD по изолинии при ФИКСИРОВАННОЙ
-    (экстраполированной) дозе; счёт клеток сохранён только как диагностика;
+    (экстраполированной) дозе; быстрый марш для неё решается на сетке,
+    измельчённой в 4 раза (log R билинейно), кромка локализуется
+    интегралом медленности; счёт клеток сохранён только как диагностика;
   * порядок сходимости выдаётся лишь по трём и более уровням сетки;
   * сравнение регуляризации VT5 — все пары K, парный тест по одинаковым
     разбиениям, поправка Холма на множественность.
@@ -20,8 +22,8 @@ from core.optics import (ProjectionOptics, aerial_incoherent, contrast,
                          eigen_groups, error_curve, grating_mask,
                          kernsym_test, select_Q_symmetric,
                          two_beam_fraction)
-from core.resist import (cd_subcell, clear_time_map, dill_expose,
-                         profile_metrics)
+from core.resist import (cd_at_depth_refined, cd_subcell, clear_time_map,
+                         dill_expose, profile_metrics)
 from experiment.checks import mk
 from experiment.profile import (calibrate_anchor_subcell,
                                 grid_sensitivity_windowed, img_stats as image_stats,
@@ -245,14 +247,18 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
                        "не определён"))
 
     # Фиксированная экстраполированная доза: проверка не тавтологична.
+    # Быстрый марш — на сетке, измельчённой в 4 раза: на исходной сетке
+    # ошибка T в нижнем ряду (dz=7.7 нм) даёт разброс CD ~1 нм между
+    # уровнями dx (diag_l31: linear 3.034, slowness 1.106, slowR4 0.530 нм).
     dose_fix = d_star
     nom = gg["line_px"] * gg["dx"]
     cds, cells, dxs = [], [], []
     for o_l, pr_l, g_l in cache:
         M_l = dill_expose(dose_fix * pr_l, D_NM, *_DILL, 1.0, nz=24, nt=400)
         R_l = rate_field(M_l, MACK).T
-        T_l = clear_time_map(R_l, o_l.dx_nm, D_NM / 24, T_DEV)
-        cds.append(float(cd_subcell(T_l, T_DEV, o_l.dx_nm, 0.9)))
+        cd_ref, T_l = cd_at_depth_refined(R_l, o_l.dx_nm, D_NM / 24,
+                                          T_DEV, 0.9, refine=4)
+        cds.append(float(cd_ref))
         cells.append(float(classify(T_l <= T_DEV, o_l.dx_nm,
                                     g_l["pitch_px"], g_l["line_px"])["line_nm"]))
         dxs.append(o_l.dx_nm)
@@ -273,9 +279,14 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
                        "observation", [round(b, 3) for b in bias],
                        "константа -> артефакт первого порядка по dx", None,
                        "наш расчёт",
-                       "cd_cells - cd_sub = -(0.95+-0.02)*dx: счёт клеток "
-                       "теряет одну клетку; при dx->0 смещение исчезает, но "
-                       "на конечной сетке маскирует несходимость"))
+                       f"cd_cells - cd_sub в единицах dx: "
+                       f"{[round(b, 3) for b in bias]}. Счёт клеток "
+                       "квантован шагом dx; субклеточная изолиния "
+                       "(интеграл медленности, быстрый марш на сетке, "
+                       "измельчённой в 4 раза) — первичная метрика. "
+                       "До исправления интерполяции здесь стояло "
+                       "-(0.95+-0.02)*dx — артефакт линейной по T "
+                       "интерполяции, а не свойство клеток"))
     if len(cds) >= 3:
         inc_c, p_cd = _order(cds)
         cd_star = _rich(cds, p_cd)
@@ -577,7 +588,8 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
                    "observation",
                    dict(block=bb["block"], estimate=round(bb["estimate"], 3),
                         ci=[round(bb["ci_lo"], 3), round(bb["ci_hi"], 3)]),
-                   None, None, "блочный бутстрэп для зависимых данных", note_bb))
+                   None, None, "наш расчёт",
+                   note_bb))
 
     # ---- VT5: все пары K, Холм ---------------------------------------------
     for tag, ms in (("без misspec", 0.0), ("с misspec", 0.3)):
@@ -588,7 +600,7 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
         ok_tv = all(r["train_mean"] < r["valid_mean"] for _, r in rows)
         out.append(_mk(f"L3.9a.{tag}", f"VT5 ({tag}): train RMSE < valid RMSE",
                        "convergence", int(ok_tv), 1, 0,
-                       "диагональ матрицы ошибок — обучение"))
+                       "диагnoналь матрицы ошибок — обучение"))
         i_rr = int(np.argmin([r["rrms_mean"] for _, r in rows]))
         i_va = int(np.argmin([r["valid_mean"] for _, r in rows]))
         brr, bva = rows[i_rr][0], rows[i_va][0]
@@ -610,11 +622,11 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
                        f"VT5 ({tag}): таблица K и попарная острота (n_rep={N_REP_VT5})",
                        "observation",
                        dict(table={f"{K:.0e}": dict(
-                                rrms=round(r["rrms_mean"], 4),
-                                train=round(r["train_mean"], 4),
-                                valid=round(r["valid_mean"], 4),
-                                kept=r["n_kept"]) for K, r in rows},
-                            pairwise=pw),
+                           rrms=round(r["rrms_mean"], 4),
+                           train=round(r["train_mean"], 4),
+                           valid=round(r["valid_mean"], 4),
+                           kept=r["n_kept"]) for K, r in rows},
+                           pairwise=pw),
                        None, None, "наш расчёт",
                        "все пары K парным тестом по одинаковым разбиениям; "
                        "значимость лучшего против второго — с поправкой "
@@ -711,18 +723,18 @@ def run_L3(N=512, d_rho=0.05, quick=False, fine_grid=False) -> list:
         map_f = {r[0]["preset"]: [x["outcome"] for x in r] for r in rows_f}
         diff = {k: [(a, b) for a, b in zip(map_c[k], map_f[k]) if a != b]
                 for k in map_c if map_c[k] != map_f[k]}
-        only_merged = all(all(a == "MERGED" and b == "OK" for a, b in v)
-                          for v in diff.values()) if diff else True
+        diff_pairs = [(k, a, b) for k, v in diff.items() for a, b in v]
         out.append(_mk("L3.13b", "Карта окна на сошедшейся сетке",
                        "observation", map_f, None, None, "наш расчёт",
                        f"dx={of.dx_nm:.2f} нм; изменившиеся дозы {list(diff)}"))
         out.append(_mk("L3.13c", "Различие карт окна", "observation", diff,
                        None, None, "наш расчёт",
-                       ("все различия MERGED->OK: верхняя граница по времени "
-                        "была сеточным артефактом эрозии" if only_merged else
-                        "есть различия и в NO_OPEN: механизм (квантование "
-                        "измерения против масштаба нормировки) разделяется "
-                        "следующей проверкой")))
+                       (f"изменившиеся дозы: {list(diff)}; пары (крупная "
+                        f"сетка -> тонкая): {diff_pairs}. Механизм "
+                        "разделяется следующей проверкой: масштаб "
+                        "изображения (L3.13d) против квантования "
+                        "измерения dx" if diff else
+                        "карты окна идентичны на обеих сетках")))
         ic, iff = image_stats(prof), image_stats(prf)
         d_img = {k: round(iff[k] - ic[k], 4) for k in ic}
         rel_d = abs(d_img["prof_max"]) / max(ic["prof_max"], 1e-12)

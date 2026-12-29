@@ -368,7 +368,7 @@ def delta_exp(w, orient="vertical", *args, **kw):
     δ_pm измерена на фотошаблоне и УЖЕ содержит растеризацию.
     Прежняя ветвь A добавляла raster_bias поверх — двойной счёт; отозвана.
     """
-    from source_model import delta_pm, O_EXP
+    from process.source_model import delta_pm, O_EXP
     alias = {"v": "vertical", "d": "diagonal", "h": "horizontal",
              "vert": "vertical", "diag": "diagonal", "horiz": "horizontal"}
     o = str(orient).lower()
@@ -412,7 +412,7 @@ def min_width_robust(arg=None, *args, cls=3, target=0.97, mode="first",
     ветви, а не рабочая модель.
     """
     import numpy as np
-    from source_model import min_width as _mw, SIGMA_EXP, TOL, _Phi
+    from process.source_model import min_width as _mw, SIGMA_EXP, TOL, _Phi
 
     sg = SIGMA_EXP if sigma is None else float(sigma)
 

@@ -7,7 +7,7 @@ import numpy as np
 from constants import DILL_A, DILL_B, DILL_C
 from core.optics import ProjectionOptics, grating_mask
 from core.resist import (cd_subcell, clear_time_map, dill_expose,
-                         profile_metrics)
+                         profile_metrics, cd_at_depth_refined)
 from process.presets import (HOOD_NM, LAM_REF, MACK, NA_REF, QUASAR,
                              REF_D_RHO, REF_GUARD_PX, REF_LINE_PX, REF_N,
                              REF_PITCH_PX, classify, interior_window,
@@ -60,17 +60,27 @@ def img_stats(pr):
 
 def calibrate_anchor_subcell(prof, dx_nm, pitch_px, line_px, dev=None,
                              t_dev=0.5, d_nm=185.0, nz=24, nt=400,
-                             z_frac=0.9):
-    """Доза, при которой субклеточный CD равен номиналу (не счёт клеток)."""
+                             z_frac=0.9, refine=4):
+    """Доза, при которой субклеточный CD равен номиналу.
+
+    Стадия 1: скан и бисекция на исходной сетке (refine=1) — окрестность.
+    Стадия 2: бисекция по CD с быстрым маршем на сетке, измельчённой
+    в `refine` раз, — та же числовая модель, которой измеряется L3.1.
+    Без стадии 2 остаточная ошибка T в нижнем ряду (dz=7.7 нм) даёт
+    разброс CD ~1 нм между уровнями dx (tools/diag_l31.py).
+    """
     dev = MACK if dev is None else dev
     nominal = line_px * dx_nm
 
-    def cd_at(E):
+    def cd_at(E, ref=1):
         M = dill_expose(E * prof, d_nm, DILL_A, DILL_B, DILL_C, 1.0,
                         nz=nz, nt=nt)
         R = rate_field(M, dev).T
-        T = clear_time_map(R, dx_nm, d_nm / nz, t_dev)
-        return cd_subcell(T, t_dev, dx_nm, z_frac)
+        if ref <= 1:
+            T = clear_time_map(R, dx_nm, d_nm / nz, t_dev)
+            return cd_subcell(T, t_dev, dx_nm, z_frac, R=R)
+        return cd_at_depth_refined(R, dx_nm, d_nm / nz, t_dev,
+                                   z_frac, refine=ref)[0]
 
     best = None
     for E in np.arange(4.0, 40.01, 1.0):
@@ -79,12 +89,35 @@ def calibrate_anchor_subcell(prof, dx_nm, pitch_px, line_px, dev=None,
             best = dict(dose=float(E), abs_err=e)
     lo, hi = best["dose"] - 1.0, best["dose"] + 1.0
     for E in np.arange(lo, hi + 1e-9, 0.05):
-        cd = cd_at(float(E))
-        e = abs(cd - nominal)
+        e = abs(cd_at(float(E)) - nominal)
         if e < best["abs_err"]:
             best = dict(dose=float(E), abs_err=e)
-    best["cd_nm"] = cd_at(best["dose"])
+
+    def _bisect(ref, blo, bhi, n=7):
+        # CD убывает с дозой: на blo CD>=номинала, на bhi CD<=номинала
+        if cd_at(blo, ref) - nominal < 0.0 or cd_at(bhi, ref) - nominal > 0.0:
+            return None
+        for _ in range(n):
+            mid = 0.5 * (blo + bhi)
+            if cd_at(mid, ref) - nominal >= 0.0:
+                blo = mid
+            else:
+                bhi = mid
+        e = 0.5 * (blo + bhi)
+        return e, abs(cd_at(e, ref) - nominal)
+
+    r1 = _bisect(1, best["dose"] - 0.05, best["dose"] + 0.05)
+    if r1 is not None and r1[1] < best["abs_err"]:
+        best = dict(dose=float(r1[0]), abs_err=float(r1[1]))
+
+    r4 = _bisect(refine, best["dose"] - 0.75, best["dose"] + 0.75)
+    if r4 is None:
+        r4 = _bisect(refine, best["dose"] - 2.0, best["dose"] + 1.0)
+    if r4 is not None:
+        best = dict(dose=float(r4[0]), abs_err=float(r4[1]))
+    best["cd_nm"] = cd_at(best["dose"], refine)
     best["nominal"] = nominal
+    best["refine"] = int(refine)
     return best
 
 
@@ -106,7 +139,7 @@ def grid_sensitivity_windowed(levels, dose, t_dev=0.5,
         T = clear_time_map(R, dx, d_nm / nz, t_dev)
         cl = classify(T <= t_dev, dx, pitch, line)
         pm = profile_metrics(T <= t_dev, d_nm, d_nm / nz, dx)
-        cd_sub = float(cd_subcell(T, t_dev, dx))
+        cd_sub = float(cd_at_depth_refined(R, dx, d_nm / nz, t_dev, refine=3)[0])
         nominal = line * dx
         measured = cl["line_nm"]
         mx, mn = float(prof.max()), float(prof.min())

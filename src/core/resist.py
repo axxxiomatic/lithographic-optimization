@@ -28,7 +28,7 @@ __all__ = [
     "absolute_intensity", "dill_from_transmittance", "dill_expose",
     "dev_rate", "dev_rate_mack", "clear_time_map", "develop_slice",
     "develop_slice_levelset", "profile_metrics", "contour_at_depth",
-    "cd_from_contour", "widest_run_width", "count_runs", "cd_subcell",
+    "cd_from_contour", "widest_run_width", "count_runs", "cd_subcell", "cd_at_depth_refined"
 ]
 
 
@@ -183,15 +183,31 @@ def _fmm_solve(i, j, T, acc, R, dx, dz):
     return min(cands) if cands else math.inf
 
 
-def clear_time_map(R_xz, dx_nm, dz_nm, t_max_s, **_ignored):
-    """Карта времён проявления T(x,z), с. Решение |grad T| = 1/R.
+def _interp_axis(A, k, axis):
+    """Линейная интерполяция вдоль оси в k раз чаще; исходные узлы — подмножество новых."""
+    A = np.moveaxis(np.asarray(A, float), axis, 0)
+    n = A.shape[0]
+    if n < 2 or k <= 1:
+        return np.moveaxis(A, 0, axis)
+    idx = np.arange((n - 1) * k + 1)
+    lo = idx // k
+    hi = np.minimum(lo + 1, n - 1)
+    w = ((idx - lo * k) / float(k)).reshape((-1,) + (1,) * (A.ndim - 1))
+    B = A[lo] * (1.0 - w) + A[hi] * w
+    return np.moveaxis(B, 0, axis)
 
-    КОНВЕНЦИЯ: фронт стартует с поверхности z=0, T[i,0]=0. Клетка z=0
-    считается проявленной при любом t>0 — это влияет на top_loss_frac
-    (см. profile_metrics, конвенция A).
 
-    Kwargs cfl/reinit_every принимаются и игнорируются (совместимость API).
-    """
+def _refine_field_log(R, k):
+    """Поле R на сетке, измельчённой в k раз; интерполируется log R
+    (медленность s=1/R между исходными узлами — экспоненциальна)."""
+    R = np.maximum(np.asarray(R, float), np.finfo(float).tiny)
+    L = np.log(R)
+    L = _interp_axis(L, k, 0)
+    L = _interp_axis(L, k, 1)
+    return np.exp(L)
+
+
+def _fmm_grid(R_xz, dx_nm, dz_nm, t_max_s):
     R = _to_numpy(R_xz)
     if R.ndim != 2:
         raise ValueError("R_xz должна быть двумерной (nx, nz)")
@@ -225,6 +241,29 @@ def clear_time_map(R_xz, dx_nm, dz_nm, t_max_s, **_ignored):
                 T[ii, jj] = tt
                 heapq.heappush(heap, (tt, ii, jj))
     return T
+
+
+def clear_time_map(R_xz, dx_nm, dz_nm, t_max_s, refine=1, **_ignored):
+    """Карта времён проявления T(x,z), с. Решение |grad T| = 1/R.
+
+    КОНВЕНЦИЯ: фронт стартует с поверхности z=0, T[i,0]=0. Клетка z=0
+    считается проявленной при любом t>0 — это влияет на top_loss_frac
+    (см. profile_metrics, конвенция A).
+
+    refine>1: тот же быстрый марш на сетке, измельчённой в refine раз
+    в обе стороны (log R билинейно между исходными узлами); на исходную
+    сетку возвращается T в совпадающих узлах. refine=1 — прежнее
+    поведение. Kwargs cfl/reinit_every принимаются и игнорируются.
+    """
+    if refine is None or int(refine) <= 1:
+        return _fmm_grid(R_xz, dx_nm, dz_nm, t_max_s)
+    k = int(refine)
+    R = _to_numpy(R_xz)
+    if R.ndim != 2:
+        raise ValueError("R_xz должна быть двумерной (nx, nz)")
+    Rr = _refine_field_log(R, k)
+    Tr = _fmm_grid(Rr, dx_nm / k, dz_nm / k, t_max_s)
+    return Tr[::k, ::k]
 
 
 def develop_slice(R_xz, d_nm, t_dev_s, dx_nm, dz_nm, **kw):
@@ -366,11 +405,61 @@ def profile_metrics(removed_xz, d_nm, dz_nm, dx_nm, z_top=0.1, z_bot=0.9):
                 z_top_nm=kt * dz_nm, z_bot_nm=kb * dz_nm)
 
 
-def cd_subcell(T, t_dev, dx_nm, z_frac=0.9):
-    """CD по изолинии T = t_dev с линейной интерполяцией между узлами."""
+def _cross_frac(T_from, T_to, t_dev, dx_nm, s_from=None, s_to=None):
+    """Доля интервала [узел from -> узел to] до изолинии T=t_dev.
+
+    Узел from: T_from <= t_dev; узел to: T_to > t_dev.
+    Приоритет — интеграл медленности: s=1/R между узлами меняется
+    экспоненциально (log-линейно), время хода от узла from до кромки
+    равно t_dev - T_from. Запасной вариант — логарифмическая
+    интерполяция T (точная при локально экспоненциальном T).
+    Линейная по T интерполяция запрещена осознанно: у подошвы линии
+    T растёт на порядки за одну клетку (Мак n=17.26, R -> Rmin),
+    её доли схлопываются в 0/1 и добавляют к ширине ровно +dx
+    (измерено в L3.1h как -(0.95+-0.02)*dx до исправления).
+    """
+    if (s_from is not None and s_to is not None
+            and np.isfinite(s_from) and np.isfinite(s_to)
+            and s_from > 0.0 and s_to > 0.0):
+        dt = float(t_dev) - float(T_from)
+        if dt <= 0.0:
+            return 0.0
+        ls = math.log(float(s_to) / float(s_from))
+        if abs(ls) < 1e-12:
+            return float(min(1.0, dt / (dx_nm * float(s_from))))
+        arg = 1.0 + dt * ls / (dx_nm * float(s_from))
+        if arg <= 0.0:
+            return 1.0
+        return float(min(1.0, max(0.0, math.log(arg) / ls)))
+    t = float(t_dev)
+    a = float(T_from)
+    b = float(T_to)
+    if not np.isfinite(b):
+        b = t * 1.0e4 if t > 0 else 1.0e4
+    if a > 0.0 and b > 0.0 and t > 0.0 and b > a:
+        return float(min(1.0, max(0.0,
+                       (math.log(t) - math.log(a))
+                       / (math.log(b) - math.log(a)))))
+    if np.isfinite(a) and np.isfinite(b) and b > a:
+        return float(min(1.0, max(0.0, (t - a) / (b - a))))
+    return 0.5
+
+
+def cd_subcell(T, t_dev, dx_nm, z_frac=0.9, R=None):
+    """CD по изолинии T = t_dev с субклеточной локализацией кромок.
+
+    Положение кромки между последним проявленным узлом (T<=t_dev) и
+    первым непроявленным (T>t_dev) определяется интегралом медленности
+    s=1/R вдоль строки глубины z_frac (R — необязательное поле той же
+    формы, что T); без R — логарифмической интерполяцией T.
+    См. _cross_frac: линейная по T интерполяция у подошвы недопустима
+    (доли 0/1, систематика +dx к ширине).
+    """
+    T = np.asarray(T, dtype=float)
     nz = T.shape[1]
     iz = min(nz - 1, max(0, int(round(z_frac * (nz - 1)))))
-    f = np.asarray(T[:, iz], dtype=float) - t_dev
+    row = T[:, iz]
+    f = row - float(t_dev)
     nx = f.size
     c = nx // 2
     if f[c] <= 0.0:
@@ -384,17 +473,42 @@ def cd_subcell(T, t_dev, dx_nm, z_frac=0.9):
     r = c
     while r < nx - 1 and f[r + 1] > 0.0:
         r += 1
+    srow = None
+    if R is not None:
+        Rrow = np.asarray(R, dtype=float)[:, iz]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            srow = np.where(Rrow > 0.0,
+                            1.0 / np.where(Rrow > 0.0, Rrow, 1.0), np.nan)
+
+    def _s(i):
+        return None if srow is None else float(srow[i])
+
     xl = float(l)
     if l > 0:
-        d = f[l] - f[l - 1]
-        if d != 0.0:
-            xl = (l - 1) + (0.0 - f[l - 1]) / d
+        xl = (l - 1) + _cross_frac(row[l - 1], row[l], t_dev, dx_nm,
+                                   _s(l - 1), _s(l))
     xr = float(r + 1)
     if r < nx - 1:
-        d = f[r] - f[r + 1]
-        if d != 0.0:
-            xr = r + f[r] / d
+        a_right = _cross_frac(row[r + 1], row[r], t_dev, dx_nm,
+                              _s(r + 1), _s(r))
+        xr = (r + 1) - a_right
     return (xr - xl) * dx_nm
+
+
+def cd_at_depth_refined(R, dx_nm, dz_nm, t_dev, z_frac=0.9, refine=4):
+    """(CD_sub, T на исходной сетке): быстрый марш на сетке, измельчённой
+    в refine раз (log R билинейно), изолиния T=t_dev — интегралом
+    медленности на измельчённой сетке. Исходная сетка R не меняется:
+    уточняется только численное решение эйконала и локализация кромки,
+    что и требуется для недвусмысленной сходимости по dx оптики."""
+    k = int(refine)
+    if k <= 1:
+        T = clear_time_map(R, dx_nm, dz_nm, t_dev)
+        return cd_subcell(T, t_dev, dx_nm, z_frac, R=R), T
+    Rr = _refine_field_log(_to_numpy(R), k)
+    Tr = _fmm_grid(Rr, dx_nm / k, dz_nm / k, float(t_dev))
+    cd = cd_subcell(Tr, t_dev, dx_nm / k, z_frac, R=Rr)
+    return cd, Tr[::k, ::k]
 
 
 def contour_at_depth(M, depth_frac, threshold=0.5):
