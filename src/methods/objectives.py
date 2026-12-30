@@ -33,7 +33,7 @@ class LithoObjectives:
         rem = T <= float(t_dev)
         cl = classify(rem, self.dx, self.pitch_px, self.line_px,
                       ipc_class=self.ipc_class)
-        cd = cd_subcell(T, float(t_dev), self.dx)
+        cd = cd_subcell(T, float(t_dev), self.dx, R=R)
         pm = profile_metrics(rem, self.d_nm, self.d_nm / self.nz, self.dx)
         return cl, cd, pm
 
