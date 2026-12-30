@@ -1,50 +1,167 @@
-<?xml version="1.0" encoding="UTF-8"?>
 <mxfile host="app.diagrams.net">
-<diagram name="01_idef0_A0_context" id="01_idef0_A0_context">
-<mxGraphModel grid="0" guides="1" connect="1" arrows="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
-<root>
-<mxCell id="0"/>
-<mxCell id="1" parent="0"/>
-<mxCell id="n1" value="&lt;b&gt;A0&lt;/b&gt;&lt;br&gt;&lt;b&gt;ФОТОЛИТОГРАФИЯ: перенос топологии в резистивную маску и оценка годности&lt;/b&gt;" style="rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;whiteSpace=wrap;fontSize=20;align=center;verticalAlign=middle;strokeColor=#000000;fillColor=#ffffff;" vertex="1" parent="1"><mxGeometry x="390.0" y="220.0" width="840.0" height="460.0" as="geometry"/></mxCell>
-<mxCell id="e1" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.000;entryY=0.109;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="16" y="270" as="sourcePoint"/><mxPoint x="390" y="270" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e2" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;exitX=1.000;exitY=0.109;exitDx=0;exitDy=0;exitPerimeter=0;" edge="1" parent="1" source="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="1230" y="270" as="sourcePoint"/><mxPoint x="1590" y="270" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e3" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.000;entryY=0.304;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="16" y="360" as="sourcePoint"/><mxPoint x="390" y="360" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e4" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;exitX=1.000;exitY=0.304;exitDx=0;exitDy=0;exitPerimeter=0;" edge="1" parent="1" source="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="1230" y="360" as="sourcePoint"/><mxPoint x="1590" y="360" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e5" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.000;entryY=0.500;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="16" y="450" as="sourcePoint"/><mxPoint x="390" y="450" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e6" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;exitX=1.000;exitY=0.500;exitDx=0;exitDy=0;exitPerimeter=0;" edge="1" parent="1" source="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="1230" y="450" as="sourcePoint"/><mxPoint x="1590" y="450" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e7" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.000;entryY=0.696;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="16" y="540" as="sourcePoint"/><mxPoint x="390" y="540" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e8" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;exitX=1.000;exitY=0.696;exitDx=0;exitDy=0;exitPerimeter=0;" edge="1" parent="1" source="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="1230" y="540" as="sourcePoint"/><mxPoint x="1590" y="540" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e9" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.000;entryY=0.891;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="16" y="630" as="sourcePoint"/><mxPoint x="390" y="630" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e10" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;exitX=1.000;exitY=0.891;exitDx=0;exitDy=0;exitPerimeter=0;" edge="1" parent="1" source="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="1230" y="630" as="sourcePoint"/><mxPoint x="1590" y="630" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e11" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.017;entryY=0.000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="404" y="12" as="sourcePoint"/><mxPoint x="404" y="220" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e12" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.267;entryY=0.000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="614" y="12" as="sourcePoint"/><mxPoint x="614" y="220" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e13" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.517;entryY=0.000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="824" y="12" as="sourcePoint"/><mxPoint x="824" y="220" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e14" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.767;entryY=0.000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="1034" y="12" as="sourcePoint"/><mxPoint x="1034" y="220" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e15" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.010;entryY=1.000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="398" y="888" as="sourcePoint"/><mxPoint x="398" y="680" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e16" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.210;entryY=1.000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="566" y="888" as="sourcePoint"/><mxPoint x="566" y="680" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e17" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.410;entryY=1.000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="734" y="888" as="sourcePoint"/><mxPoint x="734" y="680" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e18" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.610;entryY=1.000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="902" y="888" as="sourcePoint"/><mxPoint x="902" y="680" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="e19" value="" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.810;entryY=1.000;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" target="n1"><mxGeometry relative="1" as="geometry"><mxPoint x="1070" y="888" as="sourcePoint"/><mxPoint x="1070" y="680" as="targetPoint"/></mxGeometry></mxCell>
-<mxCell id="t1" value="I1 Топология: w_d, зазор, ориентация" style="edgeLabel;resizable=0;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;" vertex="1" connectable="0" parent="e1"><mxGeometry relative="1" as="geometry"><mxPoint x="-187.0" y="-12.5" as="offset"/></mxGeometry></mxCell>
-<mxCell id="t2" value="O1 Профиль: CD, угол стенки, потеря по&lt;br&gt;высоте" style="edgeLabel;resizable=0;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;" vertex="1" connectable="0" parent="e2"><mxGeometry relative="1" as="geometry"><mxPoint x="-170.0" y="-22.1" as="offset"/></mxGeometry></mxCell>
-<mxCell id="t3" value="I2 Заготовка: Cu 18 мкм, ламинат 1.5 мм" style="edgeLabel;resizable=0;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;" vertex="1" connectable="0" parent="e3"><mxGeometry relative="1" as="geometry"><mxPoint x="-187.0" y="-12.5" as="offset"/></mxGeometry></mxCell>
-<mxCell id="t4" value="O2 Годность: P_exp (линия ПП), мин.&lt;br&gt;воспроизводимая ширина" style="edgeLabel;resizable=0;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;" vertex="1" connectable="0" parent="e4"><mxGeometry relative="1" as="geometry"><mxPoint x="-170.0" y="-22.1" as="offset"/></mxGeometry></mxCell>
-<mxCell id="t5" value="I3 Резист: 40 мкм (ПП) / 185 нм (ИС)" style="edgeLabel;resizable=0;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;" vertex="1" connectable="0" parent="e5"><mxGeometry relative="1" as="geometry"><mxPoint x="-187.0" y="-12.5" as="offset"/></mxGeometry></mxCell>
-<mxCell id="t6" value="O3 Карта окна «доза–время»" style="edgeLabel;resizable=0;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;" vertex="1" connectable="0" parent="e6"><mxGeometry relative="1" as="geometry"><mxPoint x="-170.0" y="-12.5" as="offset"/></mxGeometry></mxCell>
-<mxCell id="t7" value="I4 Фотошаблон / маска" style="edgeLabel;resizable=0;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;" vertex="1" connectable="0" parent="e7"><mxGeometry relative="1" as="geometry"><mxPoint x="-187.0" y="-12.5" as="offset"/></mxGeometry></mxCell>
-<mxCell id="t8" value="O4 Множество Парето и колено по refined&lt;br&gt;CD" style="edgeLabel;resizable=0;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;" vertex="1" connectable="0" parent="e8"><mxGeometry relative="1" as="geometry"><mxPoint x="-170.0" y="-22.1" as="offset"/></mxGeometry></mxCell>
-<mxCell id="t9" value="I5 Режим: доза E, дефокус dF (в корпусе&lt;br&gt;фиксирован, не варьируется), время t_dev" style="edgeLabel;resizable=0;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;" vertex="1" connectable="0" parent="e9"><mxGeometry relative="1" as="geometry"><mxPoint x="-187.0" y="-22.1" as="offset"/></mxGeometry></mxCell>
-<mxCell id="t10" value="O5 Отчёт валидации L1–L3: вердикты,&lt;br&gt;JSON-снимок, provenance" style="edgeLabel;resizable=0;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;" vertex="1" connectable="0" parent="e10"><mxGeometry relative="1" as="geometry"><mxPoint x="-170.0" y="-22.1" as="offset"/></mxGeometry></mxCell>
-<mxCell id="t11" value="C1 Приёмка: допуск&lt;br&gt;±20 % кл.3, ±30 %&lt;br&gt;кл.1 [8, 9, 10]" style="text;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;spacing=0;" vertex="1" parent="1"><mxGeometry x="407.0" y="14.7" width="167.5" height="60.0" as="geometry"/></mxCell>
-<mxCell id="t12" value="C2 Конвенции: знак δ,&lt;br&gt;толкование σ, окно,&lt;br&gt;граница" style="text;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;spacing=0;" vertex="1" parent="1"><mxGeometry x="617.0" y="14.7" width="184.6" height="60.0" as="geometry"/></mxCell>
-<mxCell id="t13" value="C3 Дискретизация:&lt;br&gt;N·dρ = 25.6&lt;br&gt;(512×0.05 …&lt;br&gt;2048×0.0125);&lt;br&gt;шаги dx: 12.867 / 6.433&lt;br&gt;/ 3.217 нм" style="text;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;spacing=0;" vertex="1" parent="1"><mxGeometry x="827.0" y="14.7" width="191.6" height="117.6" as="geometry"/></mxCell>
-<mxCell id="t14" value="C4 Критерии&lt;br&gt;валидации: жёсткие /&lt;br&gt;информационные" style="text;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=15;align=left;verticalAlign=middle;spacing=0;" vertex="1" parent="1"><mxGeometry x="1037.0" y="14.7" width="182.0" height="60.0" as="geometry"/></mxCell>
-<mxCell id="t15" value="M1 Ядро: Аббе /&lt;br&gt;SOCS,&lt;br&gt;грам-матрица" style="text;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=14;align=left;verticalAlign=middle;spacing=0;" vertex="1" parent="1"><mxGeometry x="401.0" y="691.5" width="124.1" height="56.4" as="geometry"/></mxCell>
-<mxCell id="t16" value="M2 Физика: Дилл,&lt;br&gt;Мак, эйконал (FMM)" style="text;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=14;align=left;verticalAlign=middle;spacing=0;" vertex="1" parent="1"><mxGeometry x="569.0" y="691.5" width="154.1" height="38.5" as="geometry"/></mxCell>
-<mxCell id="t17" value="M3 Статистика и&lt;br&gt;оптимизация: ПФЭ,&lt;br&gt;VT5, NSGA-II&lt;br&gt;(равный бюджет vs&lt;br&gt;random, архив +&lt;br&gt;refined-постотбор)" style="text;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=14;align=left;verticalAlign=middle;spacing=0;" vertex="1" parent="1"><mxGeometry x="737.0" y="691.5" width="152.4" height="110.2" as="geometry"/></mxCell>
-<mxCell id="t18" value="M4 Оборудование:&lt;br&gt;принтер 1200 dpi,&lt;br&gt;сканер 4800 dpi,&lt;br&gt;установка" style="text;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=14;align=left;verticalAlign=middle;spacing=0;" vertex="1" parent="1"><mxGeometry x="905.0" y="691.5" width="145.5" height="74.3" as="geometry"/></mxCell>
-<mxCell id="t19" value="M5 Вычислитель:&lt;br&gt;CPU,&lt;br&gt;многопоточные&lt;br&gt;БПФ" style="text;html=1;fontFamily=Helvetica;fontColor=#000000;fontSize=14;align=left;verticalAlign=middle;spacing=0;" vertex="1" parent="1"><mxGeometry x="1073.0" y="691.5" width="135.9" height="74.3" as="geometry"/></mxCell>
-</root>
-</mxGraphModel>
-</diagram>
+  <diagram name="01_idef0_A0_context" id="01_idef0_A0_context">
+    <mxGraphModel dx="1414" dy="777" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n1" parent="1" style="rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;whiteSpace=wrap;fontSize=20;align=center;verticalAlign=middle;strokeColor=#000000;fillColor=#ffffff;" value="&lt;div style=&quot;text-align: left;&quot;&gt;&lt;b style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(237, 237, 237));&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;A0&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;span style=&quot;white-space: pre;&quot;&gt;&#x9;&lt;/span&gt;&lt;/font&gt;&lt;/b&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;&lt;font face=&quot;Times New Roman&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/b&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;&lt;font face=&quot;Times New Roman&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/b&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Times New Roman&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Times New Roman&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Технологический процесс фотолитографии&lt;/font&gt;&lt;/b&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;&lt;font face=&quot;Times New Roman&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/b&gt;&lt;/div&gt;&lt;div&gt;&lt;font face=&quot;Times New Roman&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;&lt;font face=&quot;Times New Roman&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/b&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;&lt;font face=&quot;Times New Roman&quot;&gt;&lt;br&gt;&lt;/font&gt;&lt;/b&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;&lt;br&gt;&lt;/b&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="332" width="500" x="390" y="220" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0;entryY=0.12;entryDx=0;entryDy=0;entryPerimeter=0;" target="n1" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="80" y="259.84" as="sourcePoint" />
+            <mxPoint x="390" y="270" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-2" connectable="0" parent="e1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;span style=&quot;font-size: 15px; text-align: left;&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Топология логической схемы&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.3677" y="2" as="geometry">
+            <mxPoint x="52" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="890" y="290" as="sourcePoint" />
+            <mxPoint x="1200" y="290" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-14" connectable="0" parent="e2" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;span style=&quot;font-size: 15px; text-align: left;&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Профиль рисунка&lt;br&gt;топологии на пластине&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.0581" y="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0;entryY=0.301;entryDx=0;entryDy=0;entryPerimeter=0;" target="n1" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="80" y="319.93" as="sourcePoint" />
+            <mxPoint x="390" y="360" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-1" connectable="0" parent="e3" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;span style=&quot;font-size: 15px; text-align: left;&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Заготовка пластины&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.7946" y="3" as="geometry">
+            <mxPoint x="118" y="-1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="890" y="386" as="sourcePoint" />
+            <mxPoint x="1200" y="386" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-13" connectable="0" parent="e4" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;span style=&quot;font-size: 15px; text-align: left;&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Результаты контроля&lt;/font&gt;&lt;/span&gt;&lt;div&gt;&lt;span style=&quot;font-size: 15px; text-align: left;&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;годности рисунка&lt;/font&gt;&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry relative="1" x="0.9548" y="1" as="geometry">
+            <mxPoint x="-153" y="1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=-0.005;entryY=0.477;entryDx=0;entryDy=0;entryPerimeter=0;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="82.64" y="386" as="sourcePoint" />
+            <mxPoint x="390.0000000000001" y="386.0039999999999" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-3" connectable="0" parent="e5" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;span style=&quot;font-size: 15px; text-align: left;&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Резист&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.3935" y="1" as="geometry">
+            <mxPoint x="57" y="-1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="890" y="480" as="sourcePoint" />
+            <mxPoint x="1200" y="480" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-15" connectable="0" parent="e6" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;span style=&quot;font-size: 15px; text-align: left;&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Карта&lt;br&gt;окна процесса&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="0.1677" y="-1" as="geometry">
+            <mxPoint x="-31" y="-1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=-0.003;entryY=0.69;entryDx=0;entryDy=0;entryPerimeter=0;" target="n1" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="80" y="450" as="sourcePoint" />
+            <mxPoint x="380" y="450" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-4" connectable="0" parent="e7" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;span style=&quot;font-size: 15px; text-align: left;&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Фотошаблон&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.7082" y="1" as="geometry">
+            <mxPoint x="105" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e9" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0;entryY=0.873;entryDx=0;entryDy=0;entryPerimeter=0;" target="n1" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="80" y="510" as="sourcePoint" />
+            <mxPoint x="380" y="510" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-5" connectable="0" parent="e9" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;rotation=0;" value="&lt;span style=&quot;font-size: 15px; text-align: left;&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Режим печати&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.8" y="2" as="geometry">
+            <mxPoint x="119" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.017;entryY=0.000;entryDx=0;entryDy=0;entryPerimeter=0;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="470" y="80" as="sourcePoint" />
+            <mxPoint x="470" y="220" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-7" connectable="0" parent="e11" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;span style=&quot;font-size: 15px; background-color: light-dark(#ffffff, var(--ge-dark-color, #121212));&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Значения допусков&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.2341" y="-3" as="geometry">
+            <mxPoint y="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e12" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.267;entryY=0.000;entryDx=0;entryDy=0;entryPerimeter=0;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="640" y="80" as="sourcePoint" />
+            <mxPoint x="640.28" y="220" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-6" connectable="0" parent="e12" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=fontFamily,fontSize,fontStyle,textOpacity,labelBorderColor,labelBorderWidth,labelBackgroundColor,defaultLabelBackgroundColor,labelPadding;" value="&lt;span style=&quot;font-size: 15px; background-color: light-dark(#ffffff, var(--ge-dark-color, #121212));&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Оптические параметры&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.3325" y="1" as="geometry">
+            <mxPoint x="-1" y="13" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e13" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.517;entryY=0.000;entryDx=0;entryDy=0;entryPerimeter=0;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="810" y="80" as="sourcePoint" />
+            <mxPoint x="810.28" y="220" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-8" connectable="0" parent="e13" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;span style=&quot;font-size: 15px; background-color: light-dark(#ffffff, var(--ge-dark-color, #121212));&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Шаги дискретизации&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.3525" y="-3" as="geometry">
+            <mxPoint x="3" y="15" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e15" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.16;entryY=1.002;entryDx=0;entryDy=0;entryPerimeter=0;" target="n1" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="470" y="720" as="sourcePoint" />
+            <mxPoint x="470" y="555.7" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-11" connectable="0" parent="e15" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;div style=&quot;text-align: justify;&quot;&gt;&lt;span style=&quot;font-size: 14px; text-align: left; color: light-dark(rgb(0, 0, 0), rgb(237, 237, 237)); background-color: light-dark(#ffffff, var(--ge-dark-color, #121212));&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Настройка&lt;/font&gt;&lt;/span&gt;&lt;/div&gt;&lt;span style=&quot;background-color: light-dark(#ffffff, var(--ge-dark-color, #121212));&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;&lt;span style=&quot;font-size: 14px; text-align: left;&quot;&gt;&lt;div style=&quot;text-align: justify;&quot;&gt;&lt;span style=&quot;color: light-dark(rgb(0, 0, 0), rgb(237, 237, 237));&quot;&gt;оптических&lt;/span&gt;&lt;/div&gt;&lt;/span&gt;&lt;span style=&quot;font-size: 14px; text-align: left;&quot;&gt;&lt;div style=&quot;text-align: justify;&quot;&gt;&lt;span style=&quot;color: light-dark(rgb(0, 0, 0), rgb(237, 237, 237));&quot;&gt;параметров&lt;/span&gt;&lt;/div&gt;&lt;/span&gt;&lt;span style=&quot;font-size: 14px; text-align: left;&quot;&gt;&lt;div style=&quot;text-align: justify;&quot;&gt;&lt;span style=&quot;color: light-dark(rgb(0, 0, 0), rgb(237, 237, 237));&quot;&gt;процесса&lt;/span&gt;&lt;/div&gt;&lt;/span&gt;&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="0.004" y="-3" as="geometry">
+            <mxPoint y="4" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e16" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="n1" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="640" y="720" as="sourcePoint" />
+            <mxPoint x="640" y="560.65" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-9" connectable="0" parent="e16" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;div style=&quot;text-align: justify;&quot;&gt;&lt;span style=&quot;font-size: 14px; text-align: left; background-color: light-dark(#ffffff, var(--ge-dark-color, #121212)); color: light-dark(rgb(0, 0, 0), rgb(237, 237, 237));&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;Настройка&lt;/font&gt;&lt;/span&gt;&lt;/div&gt;&lt;span style=&quot;background-color: light-dark(#ffffff, var(--ge-dark-color, #121212));&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;&lt;div style=&quot;text-align: justify;&quot;&gt;&lt;span style=&quot;font-size: 14px; text-align: left; background-color: light-dark(#ffffff, var(--ge-dark-color, #121212)); color: light-dark(rgb(0, 0, 0), rgb(237, 237, 237));&quot;&gt;физических&lt;/span&gt;&lt;/div&gt;&lt;span style=&quot;font-size: 14px; text-align: left;&quot;&gt;&lt;div style=&quot;text-align: justify;&quot;&gt;&lt;span style=&quot;background-color: light-dark(#ffffff, var(--ge-dark-color, #121212)); color: light-dark(rgb(0, 0, 0), rgb(237, 237, 237));&quot;&gt;параметров&lt;/span&gt;&lt;/div&gt;&lt;/span&gt;&lt;span style=&quot;font-size: 14px; text-align: left;&quot;&gt;&lt;div style=&quot;text-align: justify;&quot;&gt;&lt;span style=&quot;background-color: light-dark(#ffffff, var(--ge-dark-color, #121212)); color: light-dark(rgb(0, 0, 0), rgb(237, 237, 237));&quot;&gt;процесса&lt;/span&gt;&lt;/div&gt;&lt;/span&gt;&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.1905" y="1" as="geometry">
+            <mxPoint x="1" y="-12" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=1;fontFamily=Helvetica;fontColor=#000000;strokeColor=#000000;endArrow=classic;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="810" y="720" as="sourcePoint" />
+            <mxPoint x="810" y="551.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cwsehyqX8Eqm7tbciB60-12" connectable="0" parent="e18" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;fontColor=#000000;" value="&lt;span style=&quot;background-color: light-dark(#ffffff, var(--ge-dark-color, #121212));&quot;&gt;&lt;font face=&quot;Times New Roman&quot;&gt;&lt;span style=&quot;font-size: 14px; text-align: left;&quot;&gt;Управление&lt;/span&gt;&lt;br style=&quot;font-size: 14px; text-align: left;&quot;&gt;&lt;span style=&quot;font-size: 14px; text-align: left;&quot;&gt;фотолитографическим&lt;/span&gt;&lt;br style=&quot;font-size: 14px; text-align: left;&quot;&gt;&lt;span style=&quot;font-size: 14px; text-align: left;&quot;&gt;оборудованием&lt;/span&gt;&lt;/font&gt;&lt;/span&gt;" vertex="1">
+          <mxGeometry relative="1" x="0.094" y="-2" as="geometry">
+            <mxPoint y="12" as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
 </mxfile>
